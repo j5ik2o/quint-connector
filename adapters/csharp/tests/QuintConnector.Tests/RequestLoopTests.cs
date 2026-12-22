@@ -60,6 +60,16 @@ public class RequestLoopTests
     }
 
     [Fact]
+    public void Driver_is_disposed_after_the_reply_to_a_failed_request()
+    {
+        var output = new MemoryStream();
+        var atDispose = "";
+        new RequestLoop(s_config, _ => new DisposableDriver(() => atDispose = Encoding.UTF8.GetString(output.ToArray())), TextWriter.Null)
+            .Run(new MemoryStream(Encoding.UTF8.GetBytes($"{Hello}\n{Init()}\nnot json\n{Shutdown}\n")), output);
+        AssertError("", atDispose.TrimEnd().Split('\n')[^1]);
+    }
+
+    [Fact]
     public void Last_request_without_a_line_feed_is_not_answered()
     {
         var output = new MemoryStream();

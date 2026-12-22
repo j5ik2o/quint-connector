@@ -3,6 +3,7 @@
 package quint
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -412,5 +413,23 @@ func TestAReplyThatCannotBeWritten(t *testing.T) {
 	s := session{log: io.Discard}
 	if exitCode := s.serve(strings.NewReader(lines(shutdown)), brokenPipe{}); exitCode != 1 {
 		t.Errorf("got the exit code %d", exitCode)
+	}
+}
+
+func TestCloseAfterAFailureComesAfterTheReply(t *testing.T) {
+	var replies bytes.Buffer
+	var atClose string
+	driver := &echo{
+		step:  func(Picks) error { return errors.New("the reason") },
+		close: func() error { atClose = replies.String(); return nil },
+	}
+	s := &session{
+		config: Config{CompareFields: []string{"x"}, KnownActions: []string{"Act"}},
+		init:   func(picks Picks) (Driver, error) { driver.picks = picks; return driver, nil },
+		log:    io.Discard,
+	}
+	s.serve(strings.NewReader(lines(hello, initOf(0), stepOf(0, 1, pick), shutdown)), &replies)
+	if !strings.HasSuffix(atClose, `{"ok":false,"error":"the reason"}`+"\n") {
+		t.Errorf("close came after %q", atClose)
 	}
 }
