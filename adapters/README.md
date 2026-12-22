@@ -10,6 +10,7 @@ Thin per-language adapters for quint-connector.
 | C# | [`csharp/`](csharp/README.md), with an xUnit helper |
 | TypeScript, JavaScript | [`typescript/`](typescript/README.md), with a helper for Vitest |
 | C | [`c/`](c/README.md), with a CTest helper |
+| Go | [`go/`](go/README.md), with a helper for `go test` |
 
 In Rust, [the library](rust/README.md) calls the core in the process of the
 test, so you need neither the program nor the protocol below.
@@ -17,7 +18,7 @@ test, so you need neither the program nor the protocol below.
 For the other languages, install the `quint-connector` program, write a driver, and
 replay your traces from a test. The quick start for
 [Java](java/README.md#quick-start), [C#](csharp/README.md#quick-start),
-[Dart](flutter/README.md#quick-start), or
+[Dart](flutter/README.md#quick-start), [Go](go/README.md#quick-start), or
 [TypeScript and JavaScript](typescript/README.md#quick-start) shows each step, and the
 [inventory sample](../examples/inventory/README.md) has projects to copy.
 

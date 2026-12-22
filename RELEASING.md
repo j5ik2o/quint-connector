@@ -214,6 +214,29 @@ These packages are not prepared. This is what each of them needs.
   from a CMake variable, and check `--version`. A download during the
   configuration step needs the checksum from `SHA256SUMS`.
 
+### Go
+
+- Go has no registry to upload to. **Pushing a tag is the publication.** The
+  module is in a subdirectory, so its tag needs the prefix of that directory:
+  `adapters/go/v0.2.0`. The tag `v0.2.0` of the GitHub Release does not count.
+- Push that tag from the released commit, after the program is published. The
+  release workflow does not create it.
+- `proxy.golang.org` keeps a version, and `sum.golang.org` its checksum, from the
+  first time that someone asks for it. Both are permanent. A moved tag then breaks
+  the checksum for everyone. A `retract` line in a later `go.mod` only warns
+  users. The same is true for a commit without a tag: `go get` of a branch stores
+  it there too. The READMEs therefore do not show that command.
+- From version 2 on, the module path must end in `/v2`, also if nothing changed in
+  the Go code. All packages share one version, so a release 2.0.0 of any of them
+  needs this change in `go.mod`, in every import, and in the documentation.
+- A module contains only the files under its directory. `adapters/go` therefore
+  has its own license files, which pkg.go.dev needs to show the documentation.
+- The module does not contain the program. Users install it from the GitHub
+  Release or with Cargo, and the helper checks its version.
+- In the READMEs, replace `go mod edit` with `go get` and the version. Remove the
+  `replace` line from `examples/go/go.mod`, and commit the `go.sum` file. That is
+  only possible after the tag exists, so it needs a second pull request.
+
 ### Rust (crates.io)
 
 - The names `quint-connector`, `quint-connector-core`, and `quint-connector-cli`

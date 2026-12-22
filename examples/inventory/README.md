@@ -15,6 +15,7 @@ language has its own sample that uses them:
 | C# | [`examples/csharp`](../csharp/README.md) |
 | TypeScript | [`examples/typescript`](../typescript/README.md) |
 | C | [`examples/c`](../c/README.md) |
+| Go | [`examples/go`](../go/README.md) |
 
 ## The idea
 
