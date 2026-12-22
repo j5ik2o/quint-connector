@@ -4,6 +4,7 @@
 //! - `hang`: start a process that loses its parent, write a trace, and never
 //!   end;
 //! - `leave-child`: start the same process, write a trace, and end;
+//! - `read-spec`: read the specification, and write a trace;
 //! - `damage`: write a file that is not a trace;
 //! - `fail`: write to stderr and end with exit code 3.
 
@@ -62,6 +63,10 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
       match main {
         | "hang" => alive::hang(),
         | "leave-child" => {
+          std::fs::write(value("--out-itf").replace("{seq}", "0"), TRACE)?;
+        },
+        | "read-spec" => {
+          std::fs::read(args.iter().skip_while(|arg| *arg != "--main").nth(2).map_or("", String::as_str))?;
           std::fs::write(value("--out-itf").replace("{seq}", "0"), TRACE)?;
         },
         | "damage" => std::fs::write(value("--out-itf").replace("{seq}", "0"), "text")?,
