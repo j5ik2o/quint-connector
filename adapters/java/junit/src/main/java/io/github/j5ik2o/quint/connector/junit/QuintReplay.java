@@ -73,7 +73,9 @@ public final class QuintReplay {
 
   /**
    * Sets the {@code quint-connector} program. Without this setting, the environment variable
-   * {@code QUINT_CONNECTOR_CLI} names it, and otherwise it is looked up on {@code PATH}.
+   * {@code QUINT_CONNECTOR_CLI} names it. Otherwise it comes from the package {@code
+   * quint-connector-cli}, and from {@code PATH} if that package does not have it for this platform.
+   * Its version must be the version of this library.
    */
   public QuintReplay executable(Path program) {
     executable = Optional.of(program);
@@ -138,14 +140,16 @@ public final class QuintReplay {
   }
 
   private ReplayPass replay(List<String> arguments) {
+    Executable program = Executable.find(executable, System::getenv, PackagedProgram::find);
     List<String> command = new ArrayList<>();
-    command.add(Executable.find(executable, System::getenv).toString());
+    command.add(program.path().toString());
     command.addAll(arguments);
     command.addAll(options);
     String driver =
         CommandLine.forProcessBuilder(CommandLine.join(driverCommand), CommandLine.IS_WINDOWS);
     command.addAll(List.of("--driver-cmd", driver, "--json"));
     try {
+      ProgramVersion.require(program);
       return Report.read(CoreProcess.run(command));
     } catch (IOException e) {
       throw new AssertionFailedError("quint-connector did not run: " + e.getMessage(), e);
