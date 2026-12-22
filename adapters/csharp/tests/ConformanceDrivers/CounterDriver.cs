@@ -2,7 +2,7 @@ using QuintConnector;
 
 namespace ConformanceDrivers;
 
-internal sealed class CounterDriver(Counter counter) : IDriver
+public sealed class CounterDriver(Counter counter) : IDriver
 {
     public static readonly DriverConfig Config = new(["count"], ["Increment", "Decrement"]);
 

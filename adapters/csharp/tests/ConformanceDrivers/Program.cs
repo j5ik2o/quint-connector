@@ -1,7 +1,7 @@
 using ConformanceDrivers;
 using QuintConnector;
 
-// The drivers of spec/conformance/README.md, and two drivers for the tests of the library itself.
+// The drivers of spec/conformance/README.md, and other drivers for the tests of the library itself.
 switch (args)
 {
     case ["counter"]:
@@ -22,8 +22,11 @@ switch (args)
     case ["noisy"]:
         DriverHost.Run(NoisyDriver.Config, _ => new NoisyDriver());
         break;
+    case ["hanging", var processIds]:
+        DriverHost.Run(CounterDriver.Config, _ => HangingDriver.Init(processIds));
+        break;
     default:
-        Console.Error.WriteLine("usage: ConformanceDrivers (counter | values) [--broken] | limited | noisy");
+        Console.Error.WriteLine("usage: ConformanceDrivers (counter | values) [--broken] | limited | noisy | hanging <file>");
         return 2;
 }
 

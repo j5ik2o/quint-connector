@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The inventory needs nothing from quint-connector. Only the projects in tests/ do. -->
+</Project>
