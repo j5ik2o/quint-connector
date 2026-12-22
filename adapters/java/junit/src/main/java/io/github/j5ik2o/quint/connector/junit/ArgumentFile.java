@@ -12,6 +12,12 @@ import java.util.stream.Collectors;
  * unchanged on the command line.
  */
 final class ArgumentFile implements AutoCloseable {
+  /**
+   * The whole command line has at most 32,767 characters on Windows. One argument has at most
+   * 131,072 bytes on Linux, and the command of the driver is one argument of the program.
+   */
+  private static final int LONG = 20_000;
+
   private final Path path;
 
   private ArgumentFile(Path path) {
@@ -35,11 +41,12 @@ final class ArgumentFile implements AutoCloseable {
   }
 
   /**
-   * Whether the launcher would change an argument. On Windows it replaces an argument that contains
-   * a wildcard with the names of the files that match.
+   * Whether the arguments are too long, or the launcher would change one. On Windows it replaces an
+   * argument that contains a wildcard with the names of the files that match.
    */
   static boolean isNecessary(List<String> arguments, boolean windows) {
-    return windows && arguments.stream().anyMatch(a -> a.contains("*") || a.contains("?"));
+    return arguments.stream().mapToInt(String::length).sum() > LONG
+        || windows && arguments.stream().anyMatch(a -> a.contains("*") || a.contains("?"));
   }
 
   /** The syntax of the argument files of the {@code java} command. */

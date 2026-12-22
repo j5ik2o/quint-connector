@@ -114,6 +114,13 @@ class QuintReplayTest {
     }
   }
 
+  @Test
+  void aLongClassPathReachesTheDriver() throws IOException {
+    // Longer than the limits of Windows, Linux and macOS.
+    String unused = (File.pathSeparator + directory.resolve("unused.jar")).repeat(15_000);
+    assertReachesTheDriver("done", System.getProperty("java.class.path") + unused);
+  }
+
   private void assertReachesTheDriver(String argument, String classPath) throws IOException {
     String mark = directory.getFileName().toString();
     QuintReplay replay =
