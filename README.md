@@ -59,6 +59,7 @@ quint-connector/
     csharp/              # C# library for drivers, and an xUnit helper
     typescript/          # TypeScript and JavaScript library for drivers, and a test helper
     c/                   # C library for drivers, and a CTest helper
+  release/               # scripts that build and check the packages, see RELEASING.md
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
@@ -96,7 +97,12 @@ quint --version   # must print 0.35.0
 
 ## Install
 
-Requires a Rust toolchain and Quint 0.35.0 (see above). `run`
+The packages for Java and C# will contain the program for Linux, macOS, and
+Windows, so that you need no Rust toolchain. Nothing is published yet.
+[RELEASING.md](RELEASING.md) describes how that will happen. Until then, build
+the program from the source.
+
+This requires a Rust toolchain and Quint 0.35.0 (see above). `run`
 needs `quint` on PATH; `replay-file` does not.
 
 Install the `quint-connector` binary from GitHub:
@@ -107,7 +113,8 @@ cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cl
 
 This installs the `quint-connector` executable into `~/.cargo/bin`;
 make sure that directory is on your PATH. Update it with the same
-command plus `--force`.
+command plus `--force`. The program and the library of your language must
+have the same version. `quint-connector --version` shows it.
 
 From a local checkout, the same binary installs with:
 

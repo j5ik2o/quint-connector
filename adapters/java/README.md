@@ -7,6 +7,7 @@ test. You need Java 17 or later.
 | ------ | --- |
 | `quint-connector` | The driver: connects your code to the actions and the state of the specification. It has no dependencies. |
 | `quint-connector-junit` | `QuintReplay`: starts the `quint-connector` program from a test and reports the result. |
+| `quint-connector-cli` | The `quint-connector` program for Linux and macOS (x64 and arm64) and Windows (x64). `quint-connector-junit` depends on it, so you need no Rust toolchain. |
 
 The library does not read ITF files, start Quint, or compare states. The
 `quint-connector` program does that work, and it talks to the driver with the
@@ -17,21 +18,22 @@ The library does not read ITF files, start Quint, or compare states. The
 The [inventory sample](../../examples/java/README.md) is a complete project to
 copy. These are the steps for an existing project:
 
-1. Install the program:
-
-   ```
-   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
-   ```
-
-2. Add the test dependency. The library is not published yet. The sample
-   [explains how to get it](../../examples/java/README.md#use-it-for-your-own-code).
+1. Add the test dependency. It brings the `quint-connector` program with it.
 
    ```kotlin
    testImplementation("io.github.j5ik2o:quint-connector-junit:0.1.0")
    ```
 
-3. Write a driver in your test sources, as the next section shows.
-4. Replay your traces in a test:
+   The library is not published yet. Until then, the sample
+   [explains how to get it](../../examples/java/README.md#use-it-for-your-own-code),
+   and you need a Rust toolchain to install the program:
+
+   ```
+   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
+   ```
+
+2. Write a driver in your test sources, as the next section shows.
+3. Replay your traces in a test:
 
    ```java
    @Test
@@ -141,9 +143,19 @@ java -Xlog:all=off:stdout -Xlog:all=warning:stderr -cp <class path> <main class>
 
 1. the path given to `executable(path)`
 2. the environment variable `QUINT_CONNECTOR_CLI`
-3. `PATH`
+3. the package `quint-connector-cli`
+4. `PATH`, if the package does not have the program for your platform
 
 A setting that names no program fails the test. The search does not continue.
+The package comes before `PATH`, so a program that you installed for another
+project does not change the result of your test.
+
+The program must have the version of the library. `QuintReplay` asks it with
+`--version` and fails the test if the versions differ.
+
+A program from the package is copied to a new directory in `java.io.tmpdir`, and
+deleted when the JVM ends. If programs cannot run there, set `java.io.tmpdir` to
+another directory.
 
 | Method | Effect |
 | ------ | ------ |

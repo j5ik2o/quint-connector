@@ -21,6 +21,7 @@ PLACES = [
     ("adapters/java/build.gradle.kts", r'\n  version = "{}"'),
     ("adapters/java/README.md", r"quint-connector-junit:{}"),
     ("examples/java/build.gradle.kts", r"quint-connector-junit:{}"),
+    ("examples/device-cloud/build.gradle.kts", r"quint-connector-junit:{}"),
     ("examples/java/README.md", r"(?:puts version |<version>){}"),
     ("adapters/csharp/Directory.Build.props", r"<Version>{}</Version>"),
     ("adapters/csharp/tests/QuintConnector.Tests/packages.lock.json", r'"QuintConnector[.\w]*": "\[{}, \)"'),

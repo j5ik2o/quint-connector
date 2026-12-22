@@ -1,12 +1,13 @@
 # C# adapter
 
-Check a .NET implementation against a Quint specification. There are two
-libraries, both for .NET 8 or later:
+Check a .NET implementation against a Quint specification. There are three
+packages, for .NET 8 or later:
 
-| Library | Content |
+| Package | Content |
 | ------- | ------- |
 | `QuintConnector` | The driver side: your code answers the requests of the `quint-connector` core. No package dependencies. |
 | `QuintConnector.Xunit` | A helper that starts a replay from an xUnit v3 test and reports the result |
+| `QuintConnector.Cli` | The core: the `quint-connector` program for Linux and macOS (x64 and arm64) and Windows (x64). `QuintConnector.Xunit` depends on it, so you need no Rust toolchain. |
 
 The libraries do not read ITF files, start Quint, or compare states. The
 core does that, as defined in
@@ -15,25 +16,18 @@ core does that, as defined in
 ## Quick start
 
 The [inventory sample](../../examples/csharp/README.md) is a complete
-project to copy. It explains how to depend on the libraries, which are not
-on NuGet yet. These are the parts:
+project to copy. These are the parts:
 
-1. Install the core. This needs a Rust toolchain:
-
-   ```sh
-   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
-   ```
-
-2. Write a [driver](#write-a-driver) in a console project of its own. The
-   core starts it as a program.
-3. Reference the driver project and `QuintConnector.Xunit` from the test
-   project, and copy the traces to its output directory:
+1. Write a [driver](#write-a-driver) in a console project of its own, with the
+   package `QuintConnector`. The core starts it as a program.
+2. Reference the driver project and the package `QuintConnector.Xunit` from the
+   test project, and copy the traces to its output directory:
 
    ```xml
    <None Include="traces/*.itf.json" CopyToOutputDirectory="PreserveNewest" />
    ```
 
-4. Write the test:
+3. Write the test:
 
    ```csharp
    using QuintConnector.Xunit;
@@ -46,6 +40,14 @@ on NuGet yet. These are the parts:
            QuintReplay.ReplayFileAsync(DriverCommand.For<CounterDriver>(), ["traces"]);
    }
    ```
+
+The packages are not on NuGet yet. Until then, the
+[sample](../../examples/csharp/README.md#use-it-for-your-own-code) explains how
+to use the source, and you need a Rust toolchain to install the core:
+
+```sh
+cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
+```
 
 `dotnet test` then replays every trace. A failure names the first step that
 differs:
@@ -122,8 +124,11 @@ the protocol requires.
   program that contains the type, with these arguments. For another program,
   use `new DriverCommand("path/to/program", "argument")`. Do not add quotes.
 - **The core.** The helper takes the path from `ReplayOptions.CliPath`, then
-  from the environment variable `QUINT_CONNECTOR_CLI`, and then searches
-  `PATH`. A path that does not exist fails the test.
+  from the environment variable `QUINT_CONNECTOR_CLI`, and then takes the
+  program from the package `QuintConnector.Cli`. It searches `PATH` only if the
+  package does not have the program for your platform, so a program that you
+  installed for another project does not change the result. A path that does not
+  exist fails the test, and so does a core of another version than the library.
 - **The result.** The methods return only if the core exits with code 0 and
   reports a pass of at least one trace. Otherwise they throw a
   `ReplayFailedException`, and the test fails. `Failure` holds the parts of
