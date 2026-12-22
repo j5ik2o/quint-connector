@@ -10,6 +10,7 @@ language has its own sample that uses them:
 | Language | Sample |
 | -------- | ------ |
 | Rust | [`examples/rust`](../rust/README.md) |
+| Java | [`examples/java`](../java/README.md) |
 
 ## The idea
 

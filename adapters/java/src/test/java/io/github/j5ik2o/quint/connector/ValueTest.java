@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.j5ik2o.quint.connector.internal.Json;
+import io.github.j5ik2o.quint.connector.internal.ValueCodec;
+import io.github.j5ik2o.quint.connector.internal.ValueText;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
@@ -104,6 +107,13 @@ class ValueTest {
   }
 
   @Test
+  void theTextOfAStringShowsInvisibleCharacters() {
+    assertEquals(
+        "\"\\\"\\\\\\n\\r\\t\\0\\u{7f}\\u{a0}\\u{200b}'é \uD83D\uDE00\"",
+        ValueText.of(Value.of("\"\\\n\r\t\0\u007f\u00a0\u200b'é \uD83D\uDE00")));
+  }
+
+  @Test
   void aListAndATupleWithEqualElementsDiffer() {
     Value list = decode("[true]");
     Value tuple = decode("{\"#tup\": [true]}");
@@ -112,6 +122,9 @@ class ValueTest {
     assertEquals(List.of(Value.of(true)), list.asList());
     assertThrows(InvalidValueException.class, list::asTuple);
     assertThrows(InvalidValueException.class, tuple::asList);
+    assertEquals("[true]", ValueText.of(list));
+    assertEquals("(true)", ValueText.of(tuple));
+    assertEquals("[[], [\"a\", 1]]", ValueText.of(decode("[[], [\"a\", {\"#bigint\": \"1\"}]]")));
   }
 
   @Test

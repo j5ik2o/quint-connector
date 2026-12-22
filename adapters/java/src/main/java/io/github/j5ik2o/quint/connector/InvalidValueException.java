@@ -5,7 +5,7 @@ package io.github.j5ik2o.quint.connector;
 public final class InvalidValueException extends RuntimeException {
   private static final long serialVersionUID = 1L;
 
-  InvalidValueException(String message) {
+  public InvalidValueException(String message) {
     super(message);
   }
 }

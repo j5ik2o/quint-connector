@@ -135,6 +135,9 @@ fn a_malformed_reply_fails_and_nothing_more_is_sent() {
   assert_fails("hello", "reply", "log", &outside("DriverError"), "malformed reply", false);
   let without_version = r#"{"ok": true, "compare_fields": ["count"], "known_actions": ["Increment"]}"#;
   assert_fails("hello", "reply", without_version, &outside("DriverError"), "protocol_version", false);
+  let fraction =
+    r#"{"ok": true, "protocol_version": 1.0, "compare_fields": ["count"], "known_actions": ["Increment"]}"#;
+  assert_fails("hello", "reply", fraction, &outside("DriverError"), "not an integer", false);
   let repeated_field =
     r#"{"ok": true, "protocol_version": 1, "compare_fields": ["count", "count"], "known_actions": ["Increment"]}"#;
   let repeated_action =

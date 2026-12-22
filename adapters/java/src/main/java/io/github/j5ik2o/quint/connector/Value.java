@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 package io.github.j5ik2o.quint.connector;
 
+import io.github.j5ik2o.quint.connector.internal.ValueText;
 import java.math.BigInteger;
 import java.util.Collection;
 import java.util.Collections;
@@ -187,14 +188,14 @@ public sealed interface Value {
   default Value field(String name) {
     Value value = asRecord().get(name);
     if (value == null) {
-      throw new InvalidValueException("no field " + name + " in " + ValueCodec.show(this));
+      throw new InvalidValueException("no field " + name + " in " + ValueText.of(this));
     }
     return value;
   }
 
   private <T extends Value> T as(Class<T> type, String expected) {
     if (!type.isInstance(this)) {
-      throw new InvalidValueException("expected " + expected + ", got " + ValueCodec.show(this));
+      throw new InvalidValueException("expected " + expected + ", got " + ValueText.of(this));
     }
     return type.cast(this);
   }

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.j5ik2o.quint.connector.conformance.CounterDriver;
 import io.github.j5ik2o.quint.connector.conformance.ValuesDriver;
+import io.github.j5ik2o.quint.connector.internal.Json;
+import io.github.j5ik2o.quint.connector.internal.ValueCodec;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,6 +65,22 @@ class ChildProcessTest {
     try (ChildDriver driver = new ChildDriver(List.of(), CounterDriver.class)) {
       assertExchange(driver, example("### 8.1 Pass"));
       assertCleanExit(driver);
+    }
+  }
+
+  @Test
+  void theConformanceDriversDeclareTheConfigOfTheirSuite() throws Exception {
+    Path conformance = Path.of(System.getProperty("sidecarProtocol")).resolveSibling("conformance");
+    Map<Class<?>, Path> suites =
+        Map.of(CounterDriver.class, conformance, ValuesDriver.class, conformance.resolve("values"));
+    for (Map.Entry<Class<?>, Path> suite : suites.entrySet()) {
+      Json.Obj expected =
+          (Json.Obj) Json.parse(Files.readString(suite.getValue().resolve("expected.json")));
+      try (ChildDriver driver = new ChildDriver(List.of(), suite.getKey())) {
+        Json.Obj hello = (Json.Obj) Json.parse(driver.exchange(HELLO));
+        assertEquals(expected.get("compare_fields"), hello.get("compare_fields"));
+        assertEquals(expected.get("known_actions"), hello.get("known_actions"));
+      }
     }
   }
 

@@ -17,7 +17,7 @@ An `.itf.json` file is a JSON object with these fields:
 
 | Field | Meaning |
 | ----- | ------- |
-| `#meta` | Trace metadata. `format` is `"ITF"`. `source` names the `.qnt` file the trace came from. `status` is `"ok"` for a usable trace. Any other format or status is unreadable: fail, do not replay. A missing key is accepted, because Apalache writes no `status`. |
+| `#meta` | Trace metadata. `format` is `"ITF"`. `source` names the `.qnt` file the trace came from. `status` is `"ok"` for a usable trace. Any other format or status is unreadable: fail, do not replay. A missing key is accepted. |
 | `vars` | List of variable names in the trace. Informational only. It may contain duplicates (Quint 0.35.0 repeats the `mbt::` variables). Do NOT use it to decide which variables exist; read the states. |
 | `states` | Array of states, in order. State 0 is the initial state. A trace with zero states is unreadable: fail, do not report success. |
 
@@ -48,6 +48,8 @@ Rules:
   of `step`; in later states the bindings of `init` are `None`.
 - If `mbt::actionTaken` is missing, empty, or not a string, the step is
   unreadable: fail, do not guess an action.
+- Every key of a state that starts with `mbt::` is metadata. A key other than
+  these two is ignored, and it is never compared.
 - If `mbt::nondetPicks` is missing or not an object, the step is
   unreadable: fail, do not assume that there are no picks. A specification
   without `nondet` bindings has an empty object.
@@ -138,8 +140,8 @@ A Quint sum type is serialised as a JSON object with exactly the keys
 - A JSON object with no `#`-prefixed key and no `tag` key decodes to
   a record. Each key is a field name; each value is decoded
   recursively. Example: `{"count": {"#bigint": "3"}}` decodes to the
-  record `{count: 3}` — in practice, a whole state decodes to a
-  record of its variables.
+  record `{count: 3}`. A state has the same form, with its own rule for
+  names (see §4).
 - A record with a field literally named `tag` is ambiguous with a sum
   type and is a decoding error unless it also has exactly the keys
   `tag` and `value` (in which case §3.6 applies).

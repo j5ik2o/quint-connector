@@ -166,6 +166,12 @@ fn a_variable_can_be_named_tag_but_not_start_with_a_hash() {
 }
 
 #[test]
+fn other_mbt_keys_are_not_part_of_the_state() {
+  let trace = parse_trace(&trace_text(r#""x": true, "mbt::other": 1"#, "{}")).unwrap();
+  assert_eq!(trace.states[0].state.keys().collect::<Vec<_>>(), ["x"]);
+}
+
+#[test]
 fn a_pick_is_some_or_none() {
   for pick in [
     "true",
@@ -252,7 +258,6 @@ fn trace_without_mbt_metadata_is_unreadable() {
 fn trace_with_other_metadata_is_unreadable() {
   let with_meta = |meta: &str| parse_trace(&format!(r##"{{"#meta": {meta}, "states": []}}"##));
   assert!(with_meta(r#"{"format": "ITF", "status": "ok"}"#).is_ok());
-  // Apalache writes no status.
   assert!(with_meta(r#"{"format": "ITF"}"#).is_ok());
   for meta in [r#"{"format": "other"}"#, r#"{"status": null}"#, r#"{"status": "violation"}"#, r#""ITF""#, "null"] {
     assert!(with_meta(meta).is_err(), "{meta}");
