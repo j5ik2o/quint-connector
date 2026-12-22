@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 package io.github.j5ik2o.quint.connector.junit;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.j5ik2o.quint.connector.conformance.CounterDriver;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -16,16 +18,20 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.opentest4j.AssertionFailedError;
 
@@ -200,6 +206,22 @@ class QuintReplayTest {
           QuintReplay.withDriver(CounterDriver.class).executable(program).replayFiles(TRACE);
       assertEquals(1, pass.traces().size());
     }
+  }
+
+  /** A process that another thread starts inherits the file while it is written, for a short time. */
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  void aProgramThatIsStillOpenForWritingRunsWhenItIsClosed() throws Exception {
+    Path connector = Path.of(System.getenv(Executable.VARIABLE));
+    Path program = directory.resolve(Executable.NAME);
+    Files.copy(connector, program, StandardCopyOption.COPY_ATTRIBUTES);
+    OutputStream open = Files.newOutputStream(program, StandardOpenOption.APPEND);
+    CompletableFuture<Void> closed =
+        CompletableFuture.runAsync(
+            () -> assertDoesNotThrow(open::close),
+            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+    assertEquals(0, CoreProcess.run(List.of(program.toString(), "--version")).exitCode());
+    closed.join();
   }
 
   @Test

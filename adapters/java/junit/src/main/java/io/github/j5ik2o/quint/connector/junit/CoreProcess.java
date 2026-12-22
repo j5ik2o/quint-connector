@@ -15,11 +15,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /** One run of the {@code quint-connector} program. */
 final class CoreProcess {
   private static final int ERROR_LINES = 50;
   private static final int GRACE_SECONDS = 5;
+
+  /** The error {@code ETXTBSY}, as the different versions of Java write it. */
+  private static final Pattern TEXT_FILE_BUSY = Pattern.compile("error[=:] ?26\\b");
 
   private CoreProcess() {}
 
@@ -40,7 +44,7 @@ final class CoreProcess {
    * program and all processes that it started are ended.
    */
   static Output run(List<String> command) throws IOException, InterruptedException {
-    Process process = new ProcessBuilder(command).start();
+    Process process = start(command);
     Thread shutdownHook = new Thread(() -> stop(process));
     try {
       Runtime.getRuntime().addShutdownHook(shutdownHook);
@@ -73,6 +77,24 @@ final class CoreProcess {
     } finally {
       stop(process);
       removeShutdownHook(shutdownHook);
+    }
+  }
+
+  /**
+   * Linux does not run a file that is open for writing. While this JVM copies the program, a process
+   * that another thread starts inherits the open file, and closes it a moment later.
+   */
+  private static Process start(List<String> command) throws IOException, InterruptedException {
+    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(GRACE_SECONDS);
+    while (true) {
+      try {
+        return new ProcessBuilder(command).start();
+      } catch (IOException e) {
+        if (!TEXT_FILE_BUSY.matcher(e.getMessage()).find() || System.nanoTime() > end) {
+          throw e;
+        }
+        Thread.sleep(10);
+      }
     }
   }
 
