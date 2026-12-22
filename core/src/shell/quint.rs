@@ -96,6 +96,11 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, Sh
   let output = Command::new(quint_bin)
     .arg("run")
     .arg("--mbt")
+    // The TypeScript backend is Quint's reference simulator and needs no
+    // download. The Rust backend fetches its evaluator binary from GitHub
+    // releases without authentication, so it fails on rate-limited networks.
+    .arg("--backend")
+    .arg("typescript")
     .arg("--seed")
     .arg(seed)
     .arg("--max-samples")
