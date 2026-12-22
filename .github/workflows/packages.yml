@@ -12,13 +12,14 @@ on:
       - .github/workflows/release.yml
       - Cargo.lock
       - Cargo.toml
-      - QUINT_VERSION
       - LICENSE-*
+      - QUINT_VERSION
       - adapters/csharp/**
       - adapters/java/**
       - cli/**
       - core/**
       - release/**
+      - rust-toolchain.toml
       - spec/conformance/**
   workflow_call:
 
@@ -70,8 +71,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          targets: ${{ matrix.target }}
+      # For the toolchain that rust-toolchain.toml names, which the action does not know.
+      - run: rustup target add "$TARGET"
       - run: cargo test --locked --target "$TARGET" --package quint-connector-core --package quint-connector-cli
       - run: cargo build --locked --release --target "$TARGET" --package quint-connector-cli --bins
       - name: Check the program

@@ -40,7 +40,7 @@ cp "$root/LICENSE-APACHE" "$root/LICENSE-MIT" "$bundle/licenses"
   --manifest-path cli/Cargo.toml --output-file "$bundle/licenses/THIRD-PARTY-LICENSES.txt" release/about.hbs)
 # cargo-about knows only crates. The program also contains the Rust standard library, and on Linux a C runtime.
 cp "$root/release/LINUX-RUNTIME-LICENSES.txt" "$bundle/licenses"
-cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$bundle/licenses/RUST-LIBRARY-LICENSES.html"
+cp "$(cd "$root" && rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$bundle/licenses/RUST-LIBRARY-LICENSES.html"
 
 (cd "$root/adapters/java" && rm -rf build/repository &&
   ./gradlew --quiet -PquintConnectorBundle="$bundle" publishAllPublicationsToDirectoryRepository)
