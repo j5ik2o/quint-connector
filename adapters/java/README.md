@@ -177,9 +177,12 @@ exits with code 0. There are two kinds of failure:
   the traces are missing. The message says why.
 
 If a JUnit timeout interrupts the test, `QuintReplay` stops the program, Quint,
-and the driver. It also stops them when the JVM ends. If something kills the JVM,
-they stop at the limits of `initTimeout` and `stepTimeout`. The output of the
-driver appears in the output of the test.
+and the driver. It also stops them when the JVM ends. In both cases, no generated
+trace stays. If something kills only the JVM, the program goes on. It waits until
+Quint ends, which has no time limit, and stops the driver at the limits of
+`initTimeout` and `stepTimeout`. Then it removes the generated traces. If something
+also kills the program, a directory with the name `quint-connector-*` can stay in
+the temporary directory. The output of the driver appears in the output of the test.
 
 On Windows, npm installs Quint as a batch file, and `run` does not find it.
 Replay recorded traces with `replayFiles` there.

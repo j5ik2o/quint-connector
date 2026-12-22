@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+package io.github.j5ik2o.quint.connector.junit;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+
+/** The traces that Quint was generating for a program that Windows killed. */
+final class GeneratedTraces {
+  private static final int ATTEMPTS = 20;
+
+  private GeneratedTraces() {}
+
+  /**
+   * Removes them. The program names their directory after its process ID. Call this right after the
+   * kill, because Windows can give the ID to another process later.
+   */
+  static void removeOf(long program) {
+    String prefix = "quint-connector-" + program + "-";
+    try {
+      for (File directory : files(temporaryDirectory())) {
+        if (directory.getName().startsWith(prefix)) {
+          remove(directory);
+        }
+      }
+    } catch (IOException e) {
+      System.err.println("quint-connector: cannot remove the generated traces: " + e);
+    }
+  }
+
+  /** The one of the program. The property {@code java.io.tmpdir} can name another one. */
+  private static File temporaryDirectory() {
+    return Stream.of("TMP", "TEMP")
+        .map(System::getenv)
+        .filter(value -> value != null && !value.isEmpty())
+        .findFirst()
+        .map(File::new)
+        .orElseGet(() -> new File(System.getProperty("java.io.tmpdir")));
+  }
+
+  /** Tries again for 2 seconds, because Windows can need a moment to close the files. */
+  private static void remove(File directory) throws IOException {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        for (File trace : files(directory)) {
+          Files.deleteIfExists(trace.toPath());
+        }
+        Files.deleteIfExists(directory.toPath());
+        return;
+      } catch (IOException e) {
+        if (attempt == ATTEMPTS) {
+          throw e;
+        }
+        // Unlike Thread.sleep, an interrupt does not end this.
+        new CompletableFuture<Void>().completeOnTimeout(null, 100, TimeUnit.MILLISECONDS).join();
+      }
+    }
+  }
+
+  /** Empty if the directory cannot be read. */
+  private static File[] files(File directory) {
+    File[] files = directory.listFiles();
+    return files == null ? new File[0] : files;
+  }
+}
