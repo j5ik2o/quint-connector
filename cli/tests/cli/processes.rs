@@ -161,7 +161,6 @@ fn a_directory_is_replayed_in_the_order_of_its_numbers() {
 fn a_signal_to_the_core_kills_the_driver() {
   use crate::support::wait_until;
   use std::os::unix::process::ExitStatusExt;
-  use std::process::Command;
 
   for (name, signal) in [("INT", 2), ("TERM", 15)] {
     let scratch = Scratch::new();
@@ -169,8 +168,7 @@ fn a_signal_to_the_core_kills_the_driver() {
     let mut run =
       replay_file(&scratch, &[&trace], &faulty("step:0:1", "child-then-hang"), &["--step-timeout-ms", "600000"]);
     wait_until("the child of the driver runs", || scratch.is_alive("alive-child"));
-    let pid = run.child.id().to_string();
-    assert!(Command::new("kill").args(["-s", name, &pid]).status().unwrap().success());
+    run.signal(name);
     assert_eq!(run.child.wait().unwrap().signal(), Some(signal));
     scratch.assert_no_process_left(&["alive-child", "alive-driver"]);
   }
