@@ -19,6 +19,13 @@ func claimStandardStreams() (requests, replies *os.File, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	// Windows gives a child every handle that it can inherit, unless the code that starts the child lists the handles, as
+	// os/exec does. A child that outlives this process would keep the pipe of the replies open.
+	for _, pipe := range []syscall.Handle{syscall.Stdin, syscall.Stdout} {
+		if err := syscall.SetHandleInformation(pipe, syscall.HANDLE_FLAG_INHERIT, 0); err != nil {
+			return nil, nil, os.NewSyscallError("SetHandleInformation", err)
+		}
+	}
 	requests, replies = new(os.File), new(os.File)
 	*requests, *replies = *os.Stdin, *os.Stdout
 	// Other code can hold a copy of the pointers, for example a logger. The files behind them must change too.

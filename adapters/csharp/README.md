@@ -139,7 +139,11 @@ the protocol requires.
 - **Time limits.** Set `InitTimeout` and `StepTimeout` in `ReplayOptions`.
   If xUnit cancels a test, the helper stops the core, Quint, and the driver. It
   also stops them when the test process ends, on Linux and macOS also on SIGTERM
-  and SIGHUP. If something kills the test process, they stop at these limits.
+  and SIGHUP. In these cases, no generated trace stays. If something kills only
+  the test process, the core goes on. It waits until Quint ends, which has no
+  time limit, and stops the driver at these limits. Then it removes the generated
+  traces. If something also kills the core, a directory with the name
+  `quint-connector-*` can stay in the temporary directory.
 
 On Windows, npm installs Quint as a batch file. Set `RunOptions.QuintPath`
 to `quint.cmd` there.
@@ -170,6 +174,10 @@ It returns `null` for `None`, and it still throws for an absent pick.
 Call `DriverHost.Run` before other code. From then on, standard output goes to
 standard error, for `Console`, native code, and child processes. Standard input
 is empty for all of them.
+
+A process that inherits standard output before that call, and outlives the driver
+by more than the step time limit, makes a correct replay fail with a timeout,
+even if it writes nothing. Start it after that call.
 
 ## Build and test
 

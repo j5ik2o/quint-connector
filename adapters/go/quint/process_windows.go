@@ -4,10 +4,14 @@ package quint
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -61,7 +65,9 @@ func startTree(command *exec.Cmd) (release func(completed bool), err error) {
 	command.Cancel = func() error {
 		// The program can still be outside the job, and suspended.
 		terminateJobObject.Call(uintptr(job), 1)
-		return command.Process.Kill()
+		err := command.Process.Kill()
+		removeTracesOf(command.Process.Pid)
+		return err
 	}
 	// A program that runs before it is in the job can end first, or start the driver outside the job.
 	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createSuspended}
@@ -80,6 +86,33 @@ func startTree(command *exec.Cmd) (release func(completed bool), err error) {
 		}
 		syscall.CloseHandle(job)
 	}, nil
+}
+
+// removeTracesOf removes the traces that Quint was generating for a program that was just killed. The program names
+// their directory after its process ID.
+func removeTracesOf(pid int) {
+	// All at once, because Windows can give the ID to another process later. TempDir looks at TMP first, like the
+	// program.
+	entries, err := os.ReadDir(os.TempDir())
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), fmt.Sprintf("quint-connector-%d-", pid)) {
+			err = errors.Join(err, removeAll(filepath.Join(os.TempDir(), entry.Name())))
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "quint-connector: cannot remove the generated traces:", err)
+	}
+}
+
+// removeAll tries again for 2 seconds, because Windows can need a moment to close the files of a killed process.
+func removeAll(directory string) error {
+	for attempt := 1; ; attempt++ {
+		err := os.RemoveAll(directory)
+		if err == nil || attempt == 20 {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // resumeIn puts the suspended process in the job, and then lets it run.

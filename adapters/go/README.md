@@ -172,10 +172,12 @@ The driver uses standard output to answer the program. From the call of
 error, and standard input is empty. This also covers child processes, and on
 Linux and macOS C code.
 
-Two kinds of output make the replay fail:
+Three cases make the replay fail:
 
 - output before that call, for example from an `init` function;
-- on Windows, output of C code that a driver calls with cgo.
+- on Windows, output of C code that a driver calls with cgo;
+- a process that gets the standard output of the driver before that call, and
+  outlives the driver by more than the step time limit, even if it writes nothing.
 
 ## Replay from a test
 
@@ -205,7 +207,12 @@ Two kinds of output make the replay fail:
   driver, and fails the test. It also stops them on Ctrl+C and, on Linux and
   macOS, on SIGTERM and SIGHUP. The signal then ends the test binary. If your own
   code handles the signal, the replay fails about 5 seconds later instead. If
-  something kills the test binary on Linux or macOS, they stop at these limits.
+  something kills the test binary on Linux or macOS, the program goes on. It
+  waits until Quint ends, which has no time limit, and stops the driver at these
+  limits. On Windows, the program, Quint, and the driver end with the test binary.
+- **Generated traces.** The program removes them, or the helper if it stops the
+  program. On Windows, if something kills the test binary or Ctrl+C ends it, a
+  directory with the name `quint-connector-*` can stay in the temporary directory.
 
 On Windows, npm installs Quint as a batch file. Set the field `Quint` of
 `quint.Run` to `quint.cmd` there.

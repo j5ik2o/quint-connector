@@ -116,6 +116,51 @@ internal static class CoreProcess
         else
         {
             KillTree(process);
+            RemoveTracesOf(process.Id);
+        }
+    }
+
+    /// <summary>
+    /// Removes the traces that Quint was generating for a core that was just killed. The core names their directory
+    /// after its process ID.
+    /// </summary>
+    private static void RemoveTracesOf(int core)
+    {
+        try
+        {
+            // All at once, because Windows can give the ID to another process later. GetTempPath looks at TMP first,
+            // like the core.
+            foreach (var directory in Directory.GetDirectories(Path.GetTempPath(), $"quint-connector-{core}-*"))
+            {
+                Remove(directory);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"quint-connector: cannot remove the generated traces: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Tries again for 2 seconds, because Windows can need a moment to close the files of a killed process.
+    /// </summary>
+    private static void Remove(string directory)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 20)
+            {
+                Thread.Sleep(100);
+            }
         }
     }
 

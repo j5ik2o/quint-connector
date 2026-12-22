@@ -13,6 +13,7 @@ import (
 
 func TestMain(m *testing.M) {
 	runFakeProgram()
+	runHangingQuint()
 	drivers := map[string]quint.DriverSpec{
 		"counter":        {Config: counterConfig, Init: newCounter(0)},
 		"counter-broken": {Config: counterConfig, Init: newCounter(1)},

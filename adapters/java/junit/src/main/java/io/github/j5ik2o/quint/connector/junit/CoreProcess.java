@@ -110,6 +110,9 @@ final class CoreProcess {
     process.onExit().completeOnTimeout(process, GRACE_SECONDS, TimeUnit.SECONDS).join();
     process.destroyForcibly();
     descendants.forEach(ProcessHandle::destroyForcibly);
+    if (CommandLine.IS_WINDOWS) {
+      GeneratedTraces.removeOf(process.pid());
+    }
   }
 
   private static void removeShutdownHook(Thread hook) {

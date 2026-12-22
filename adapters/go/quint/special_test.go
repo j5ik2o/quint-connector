@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,6 +82,36 @@ var behaviours = map[string]func() error{
 	"fail-in-close": nil,
 }
 
+// runHangingQuint stands in for Quint. It starts a trace, sends the directory of the traces, and never ends.
+func runHangingQuint() {
+	if os.Getenv(quintVariable) == "" || len(os.Args) < 2 {
+		return
+	}
+	switch os.Args[1] {
+	case "--version":
+		version, err := os.ReadFile("../../../QUINT_VERSION")
+		if err != nil {
+			panic(err)
+		}
+		fmt.Print(string(version))
+		os.Exit(0)
+	case "run":
+		pattern := os.Args[slices.Index(os.Args, "--out-itf")+1]
+		// The file stays open, because Windows does not remove an open file.
+		trace, err := os.Create(strings.Replace(pattern, "{seq}", "0", 1))
+		if err != nil {
+			panic(err)
+		}
+		test, err := net.Dial("tcp", os.Getenv(addressVariable))
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprintln(test, filepath.Dir(pattern))
+		time.Sleep(time.Hour)
+		trace.Close()
+	}
+}
+
 func newSpecial(behaviour func() error) quint.InitFunc {
 	return func(quint.Picks) (quint.Driver, error) { return &special{behaviour: behaviour}, nil }
 }
@@ -135,6 +166,12 @@ func TestOutputOfTheImplementationDoesNotReachTheProgram(t *testing.T) {
 }
 
 func TestDriverCanLeaveAProcessBehind(t *testing.T) {
+	testLeftProcess(t, "leave-a-process")
+}
+
+// testLeftProcess replays a trace with a driver that starts a process in each of its two steps.
+func testLeftProcess(t *testing.T, behaviour string) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +179,7 @@ func TestDriverCanLeaveAProcessBehind(t *testing.T) {
 	defer listener.Close()
 	t.Setenv(addressVariable, listener.Addr().String())
 	start := time.Now()
-	quint.ReplayFile{Driver: quint.TestBinary("leave-a-process"), Traces: []string{writeTrace(t)}}.MustPass(t)
+	quint.ReplayFile{Driver: quint.TestBinary(behaviour), Traces: []string{writeTrace(t)}}.MustPass(t)
 	if elapsed := time.Since(start); elapsed > 25*time.Second {
 		t.Errorf("the replay waited %v for a process that it does not own", elapsed)
 	}
