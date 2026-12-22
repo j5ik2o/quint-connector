@@ -30,6 +30,10 @@ below define them. Then do these steps for each suite:
 3. Replay each file in `traces` with the broken driver. Each replay must
    fail with the values that `broken` records.
 
+If you start a separate run for each file, every run reports
+`trace_index` 0. In that case, expect 0 in place of the recorded
+`trace_index`, and compare all the other fields as recorded.
+
 Take the file names from `traces`. Do not search the directory
 recursively, because the suites need different drivers.
 
@@ -58,8 +62,7 @@ Each trace record has these fields:
 - `trace_index`, `step_index`, and `steps_checked` are positions and
   counts, not Quint values. They are JSON numbers.
 - `trace_index` is the position of the trace in `traces`, starting at 0.
-  It applies when one run replays the whole suite in order. A run that
-  replays one file reports `trace_index` 0 for that file.
+  It applies when one run replays the whole suite in order.
 
 ## Suite `counter`
 
