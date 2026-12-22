@@ -1,0 +1,4 @@
+*.bat text eol=crlf
+*.jar binary
+# Git Bash on Windows cannot start a script with CRLF.
+gradlew text eol=lf
