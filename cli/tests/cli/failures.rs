@@ -90,8 +90,16 @@ fn a_well_formed_failure_is_followed_by_shutdown() {
 
 #[test]
 fn another_protocol_version_fails_whatever_the_other_keys_are() {
-  let reply = r#"{"ok": true, "protocol_version": 2, "something": "new"}"#;
-  assert_fails("hello", "reply", reply, &outside("InvalidConfig"), "speaks 1, but the driver speaks 2", false);
+  for version in ["2", "0", "-1", "18446744073709551616", "1180591620717411303424", "-1180591620717411303424"] {
+    let nested = r#""something": {"protocol_version": 1.5}"#;
+    for reply in [
+      format!(r#"{{"ok": true, "protocol_version": {version}, {nested}}}"#),
+      format!(r#"{{ {nested} , "ok" : true , "protocol\u005fversion" : {version} }}"#),
+    ] {
+      let reason = format!("speaks 1, but the driver speaks {version}");
+      assert_fails("hello", "reply", &reply, &outside("InvalidConfig"), &reason, false);
+    }
+  }
 }
 
 #[test]
@@ -135,9 +143,12 @@ fn a_malformed_reply_fails_and_nothing_more_is_sent() {
   assert_fails("hello", "reply", "log", &outside("DriverError"), "malformed reply", false);
   let without_version = r#"{"ok": true, "compare_fields": ["count"], "known_actions": ["Increment"]}"#;
   assert_fails("hello", "reply", without_version, &outside("DriverError"), "protocol_version", false);
-  let fraction =
-    r#"{"ok": true, "protocol_version": 1.0, "compare_fields": ["count"], "known_actions": ["Increment"]}"#;
-  assert_fails("hello", "reply", fraction, &outside("DriverError"), "not an integer", false);
+  for version in ["1.0", "1e0", "1e21", "1180591620717411303424.0", r#""1""#, "true"] {
+    let reply = format!(
+      r#"{{"ok": true, "protocol_version": {version}, "compare_fields": ["count"], "known_actions": ["Increment"]}}"#
+    );
+    assert_fails("hello", "reply", &reply, &outside("DriverError"), "not an integer", false);
+  }
   let repeated_field =
     r#"{"ok": true, "protocol_version": 1, "compare_fields": ["count", "count"], "known_actions": ["Increment"]}"#;
   let repeated_action =

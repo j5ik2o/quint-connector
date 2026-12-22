@@ -23,6 +23,8 @@ jobs:
       - run: cargo fmt --check
       - name: Check that all packages have one version
         run: release/version.py
+      - name: Test the script that sets the version
+        run: release/version_test.py
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Reject lint names that the toolchain does not know
         run: |

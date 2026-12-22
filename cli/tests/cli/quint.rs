@@ -108,6 +108,34 @@ fn a_process_that_quint_leaves_behind_is_killed_and_the_run_passes() {
 }
 
 #[test]
+fn a_temporary_directory_can_have_the_placeholder_of_quint_in_its_name() {
+  let scratch = Scratch::new();
+  scratch.write("s.qnt", "");
+  let temporary = scratch.path().join("tmp").join("a{seq}b");
+  let quint = example("fake_quint");
+  // A relative entry of `PATH`, such as `node_modules/.bin`.
+  std::fs::create_dir(scratch.path().join("bin")).unwrap();
+  let linked = format!("quint-on-path{}", std::env::consts::EXE_SUFFIX);
+  std::fs::hard_link(&quint, scratch.path().join("bin").join(&linked)).unwrap();
+  let driver = quoted(&example("faulty_driver"));
+  for quint in [quint.to_str().unwrap(), &linked] {
+    let output = core()
+      .args(["run", "--quint", quint, "--spec", "s.qnt", "--main", "read-spec", "--n-traces", "1"])
+      .args(["--driver-cmd", &driver])
+      .current_dir(scratch.path())
+      .env("PATH", "bin")
+      .env("TMPDIR", &temporary)
+      // The name of that variable on Windows.
+      .env("TMP", &temporary)
+      .env("FAULTY_DRIVER_DIR", scratch.path())
+      .output()
+      .unwrap();
+    assert_eq!(output.status.code(), Some(0), "{quint}: {}", String::from_utf8_lossy(&output.stderr));
+    assert_eq!(std::fs::read_dir(&temporary).unwrap().count(), 0);
+  }
+}
+
+#[test]
 fn an_error_of_quint_is_reported() {
   let scratch = Scratch::new();
   let output = run_quint(core(), &scratch, "fail").finish();

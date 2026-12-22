@@ -6,7 +6,8 @@ use crate::domain::{
   replay::{Config, Step},
   value::QuintValue,
 };
-use serde_json::{json, Map, Value as Json};
+use serde::de::IgnoredAny;
+use serde_json::{json, Deserializer, Map, Value as Json};
 use std::collections::BTreeMap;
 
 pub const PROTOCOL_VERSION: u64 = 1;
@@ -35,12 +36,12 @@ pub fn shutdown() -> Json {
   json!({"op": "shutdown"})
 }
 
-/// Decode one reply line. `decode` gets the fields of a successful reply
-/// without `ok`. The outer error is a malformed reply, and the inner error
+/// Decode one reply line. `decode` gets the text of a successful reply, and its
+/// fields without `ok`. The outer error is a malformed reply, and the inner error
 /// is the reason in an `{"ok": false}` reply.
 pub fn decode_reply<T>(
   line: &[u8],
-  decode: impl FnOnce(Fields) -> Result<T, String>,
+  decode: impl FnOnce(&str, Fields) -> Result<T, String>,
 ) -> Result<Result<T, String>, String> {
   let decoded = || {
     let text = std::str::from_utf8(line).map_err(|e| e.to_string())?;
@@ -48,7 +49,7 @@ pub fn decode_reply<T>(
       return Err("not a JSON object".to_string());
     };
     match take(&mut fields, "ok")? {
-      | Json::Bool(true) => decode(fields).map(Ok),
+      | Json::Bool(true) => decode(text, fields).map(Ok),
       | Json::Bool(false) => {
         let reason = string(take(&mut fields, "error")?, "error")?;
         no_more(&fields)?;
@@ -62,17 +63,22 @@ pub fn decode_reply<T>(
 
 pub enum Hello {
   Accepted(Config),
-  OtherVersion(Json),
+  /// The integer as the driver wrote it. It can have more than 64 bits.
+  OtherVersion(String),
 }
 
-pub fn decode_hello(mut fields: Fields) -> Result<Hello, String> {
+pub fn decode_hello(text: &str, mut fields: Fields) -> Result<Hello, String> {
   // Checked before the other keys, which another version can change.
-  let version = take(&mut fields, "protocol_version")?;
-  if !(version.is_u64() || version.is_i64()) {
+  take(&mut fields, "protocol_version")?;
+  // `serde_json` reads an integer of more than 64 bits as a float. Only the
+  // text tells it from a number with a fraction or an exponent.
+  let version = text_of(text, "protocol_version").unwrap_or_default();
+  let digits = version.strip_prefix('-').unwrap_or(version);
+  if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
     return Err("\"protocol_version\" is not an integer".to_string());
   }
-  if version != json!(PROTOCOL_VERSION) {
-    return Ok(Hello::OtherVersion(version));
+  if version != PROTOCOL_VERSION.to_string() {
+    return Ok(Hello::OtherVersion(version.to_string()));
   }
   let compare_fields = strings(take(&mut fields, "compare_fields")?, "compare_fields")?;
   let known_actions = strings(take(&mut fields, "known_actions")?, "known_actions")?;
@@ -80,7 +86,7 @@ pub fn decode_hello(mut fields: Fields) -> Result<Hello, String> {
   Config::from_names(compare_fields, known_actions).map(Hello::Accepted)
 }
 
-pub fn decode_state(mut fields: Fields) -> Result<BTreeMap<String, QuintValue>, String> {
+pub fn decode_state(_text: &str, mut fields: Fields) -> Result<BTreeMap<String, QuintValue>, String> {
   let Json::Object(state) = take(&mut fields, "state")? else {
     return Err("\"state\" is not an object".to_string());
   };
@@ -88,8 +94,25 @@ pub fn decode_state(mut fields: Fields) -> Result<BTreeMap<String, QuintValue>, 
   decode_fields(&state).map_err(|e| format!("\"state\" does not decode: {}", e.0))
 }
 
-pub fn decode_shutdown(fields: Fields) -> Result<(), String> {
+pub fn decode_shutdown(_text: &str, fields: Fields) -> Result<(), String> {
   no_more(&fields)
+}
+
+/// The text of the value of `key` in `object`, a valid JSON object.
+fn text_of<'a>(object: &'a str, key: &str) -> Option<&'a str> {
+  let mut rest = object.trim_start().strip_prefix('{')?;
+  loop {
+    let mut names = Deserializer::from_str(rest).into_iter::<String>();
+    let name = names.next()?.ok()?;
+    let value = rest[names.byte_offset()..].trim_start().strip_prefix(':')?.trim_start();
+    let mut values = Deserializer::from_str(value).into_iter::<IgnoredAny>();
+    values.next()?.ok()?;
+    let (text, tail) = value.split_at(values.byte_offset());
+    if name == key {
+      return Some(text);
+    }
+    rest = tail.trim_start().strip_prefix(',')?;
+  }
 }
 
 fn take(fields: &mut Fields, key: &str) -> Result<Json, String> {

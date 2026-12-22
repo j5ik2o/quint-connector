@@ -106,8 +106,8 @@ struct Passed {
 fn sidecar_options(args: &Args) -> Result<SidecarOptions, String> {
   Ok(SidecarOptions {
     command: args.require("driver-cmd")?.parse()?,
-    init_timeout: Duration::from_millis(args.integer("init-timeout-ms", 1, DEFAULT_INIT_TIMEOUT_MS)?),
-    step_timeout: Duration::from_millis(args.integer("step-timeout-ms", 1, DEFAULT_STEP_TIMEOUT_MS)?),
+    init_timeout: Duration::from_millis(args.integer("init-timeout-ms", 1..=u64::MAX, DEFAULT_INIT_TIMEOUT_MS)?),
+    step_timeout: Duration::from_millis(args.integer("step-timeout-ms", 1..=u64::MAX, DEFAULT_STEP_TIMEOUT_MS)?),
     restart_per_trace: args.has("restart-per-trace"),
   })
 }
@@ -132,9 +132,9 @@ fn run_command(args: &Args) -> Result<Passed, Failure> {
   let options = sidecar_options(args).map_err(Failure::Usage)?;
   let spec = PathBuf::from(args.require("spec").map_err(Failure::Usage)?);
   let main_module = args.require("main").map_err(Failure::Usage)?;
-  let max_samples = args.integer("max-samples", 0, 10).map_err(Failure::Usage)?;
-  let max_steps = args.integer("max-steps", 0, 10).map_err(Failure::Usage)?;
-  let n_traces = args.integer("n-traces", 1, 10).map_err(Failure::Usage)?;
+  let max_samples = args.integer("max-samples", 0..=u32::MAX, 10).map_err(Failure::Usage)?;
+  let max_steps = args.integer("max-steps", 0..=u32::MAX, 10).map_err(Failure::Usage)?;
+  let n_traces = args.integer("n-traces", 1..=u32::MAX, 10).map_err(Failure::Usage)?;
   let seed = seed_of_new_run(args.get("seed")).map_err(|e| Failure::Usage(format!("invalid seed: {e}")))?;
   let traces = new_traces(&GenerateTracesArgs {
     quint_bin: args.get("quint").unwrap_or("quint"),

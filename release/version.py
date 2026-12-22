@@ -11,7 +11,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"
+# The rules of https://semver.org, which Cargo, npm, Go, and Dart enforce. A
+# part that is only a number has no leading zero.
+NUMBER = r"(?:0|[1-9][0-9]*)"
+IDENTIFIER = rf"(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*|{NUMBER})"
+VERSION = rf"({NUMBER}\.{NUMBER}\.{NUMBER}(?:-{IDENTIFIER}(?:\.{IDENTIFIER})*)?)"
 
 # File, and the text around each version. The text can occur more than once.
 PLACES = [

@@ -115,7 +115,7 @@ impl<'a> Session<'a> {
     &mut self,
     request: &Json,
     deadline: &Deadline,
-    decode: impl FnOnce(Map<String, Json>) -> Result<T, String>,
+    decode: impl FnOnce(&str, Map<String, Json>) -> Result<T, String>,
   ) -> Result<T, String> {
     let process = self.process.as_mut().ok_or("the driver is not running")?;
     let reply = process.exchange(request, deadline).and_then(|line| message::decode_reply(&line, decode));

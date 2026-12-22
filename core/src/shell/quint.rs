@@ -5,6 +5,7 @@
 //! can never silently run under another Quint.
 
 use super::{process_tree::output, trace_file::natural_order};
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,6 +25,9 @@ impl fmt::Display for ShellError {
 }
 
 impl std::error::Error for ShellError {}
+
+/// The files that Quint writes. It replaces `{seq}` with a number.
+const TRACE_PATTERN: &str = "trace_{seq}.itf.json";
 
 fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
   Err(ShellError(msg.into()))
@@ -67,6 +71,20 @@ pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
         ));
   }
   Ok(version)
+}
+
+fn absolute(path: &Path) -> Result<PathBuf, ShellError> {
+  std::path::absolute(path).map_err(|e| ShellError(format!("cannot find {}: {e}", path.display())))
+}
+
+/// The value of `PATH` for a process that runs in another directory.
+fn absolute_entries(path: &OsStr) -> Result<OsString, ShellError> {
+  let entries: Vec<PathBuf> = std::env::split_paths(path)
+    // An empty entry is the current directory on Unix, and nothing on Windows.
+    .filter(|entry| cfg!(unix) || !entry.as_os_str().is_empty())
+    .map(|entry| absolute(&Path::new(".").join(entry)))
+    .collect::<Result<_, _>>()?;
+  std::env::join_paths(entries).map_err(|e| ShellError(format!("cannot make the entries of PATH absolute: {e}")))
 }
 
 /// Parameters for [`generate_traces`], grouped in one struct so the
@@ -113,8 +131,23 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>, out_dir: &Path) -> Result<
   let n_traces = args.n_traces;
   check_quint_version(quint_bin)?;
   std::fs::create_dir_all(out_dir).map_err(|e| ShellError(format!("cannot create {}: {e}", out_dir.display())))?;
-  let out_pattern = out_dir.join("trace_{seq}.itf.json");
   let mut command = Command::new(quint_bin);
+  let mut spec_path = spec_path.to_path_buf();
+  let mut out_pattern = out_dir.join(TRACE_PATTERN);
+  // Quint replaces every `{seq}` in the pattern, also one in the name of a
+  // directory. The pattern must then not name the directory.
+  if out_dir.to_string_lossy().contains("{seq}") {
+    // A name without a directory is looked up on `PATH`.
+    if Path::new(quint_bin).components().count() > 1 {
+      command = Command::new(absolute(Path::new(quint_bin))?);
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+      command.env("PATH", absolute_entries(&path)?);
+    }
+    command.current_dir(out_dir);
+    spec_path = absolute(&spec_path)?;
+    out_pattern = PathBuf::from(TRACE_PATTERN);
+  }
   command
     .arg("run")
     .arg("--mbt")
