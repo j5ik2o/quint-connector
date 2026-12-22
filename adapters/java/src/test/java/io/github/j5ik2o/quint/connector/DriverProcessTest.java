@@ -187,6 +187,27 @@ class DriverProcessTest {
     }
   }
 
+  @Test
+  void aVariableCanHaveTheNameTag() {
+    Steps driver =
+        new Steps() {
+          @Override
+          public Map<String, Value> project() {
+            return Map.of("tag", Value.of(true));
+          }
+        };
+    assertEquals(
+        "{\"ok\": true, \"state\": {\"tag\": true}}", serve(picks -> driver, HELLO, INIT).last());
+  }
+
+  @Test
+  void shutdownCanFollowAHelloThatFailed() {
+    Result result = serve(picks -> new Steps(), "{\"op\": \"hello\"}", SHUTDOWN);
+    assertError(result.replies().get(0));
+    assertEquals("{\"ok\": true}", result.last());
+    assertEquals(0, result.exitCode());
+  }
+
   // The core reports a missing field as MissingField, so it must see the state.
   @Test
   void aStateWithoutAComparedFieldIsSentAsItIs() {

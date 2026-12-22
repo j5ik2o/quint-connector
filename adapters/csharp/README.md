@@ -74,6 +74,7 @@ the protocol requires.
 | boolean | `AsBoolean()` | a `bool` |
 | string | `AsString()` | a `string` |
 | tuple | `AsTuple()` | `new QuintTuple(a, b)` |
+| list | `AsList()` | `new QuintList(elements)` |
 | set | `AsSet()` | `new QuintSet(elements)` |
 | map | `AsMap()` | `new QuintMap(entries)` |
 | record | `AsRecord()` | `new QuintRecord(("name", value))` |

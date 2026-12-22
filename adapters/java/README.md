@@ -75,8 +75,8 @@ it before the next `init` and at the end of the run.
   absent or `None`.
 - `picks.find(name)` is for a pick that the action does not always use. It
   returns an empty `Optional` for `None`, and throws if the pick is absent.
-- `asInteger()`, `asBoolean()`, `asString()`, `asTuple()`, `asSet()`,
-  `asMap()`, `asRecord()`, `field(name)`, and `asVariant()` read a value.
+- `asInteger()`, `asBoolean()`, `asString()`, `asTuple()`, `asList()`,
+  `asSet()`, `asMap()`, `asRecord()`, `field(name)`, and `asVariant()` read a value.
   They throw if the value has another type.
 - Integers are `BigInteger`. `asIntExact()` and `asLongExact()` narrow an
   integer and throw if it does not fit. Do not call `intValue()` or

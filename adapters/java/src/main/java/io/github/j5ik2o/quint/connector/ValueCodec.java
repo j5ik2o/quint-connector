@@ -3,6 +3,7 @@ package io.github.j5ik2o.quint.connector;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,6 +24,9 @@ final class ValueCodec {
     }
     if (json instanceof Json.Str string) {
       return Value.of(string.value());
+    }
+    if (json instanceof Json.Arr array) {
+      return Value.list(values(array));
     }
     if (json instanceof Json.Obj object) {
       return fromObject(object);
@@ -47,7 +51,7 @@ final class ValueCodec {
     Map.Entry<String, Json> member = members.entrySet().iterator().next();
     return switch (member.getKey()) {
       case "#bigint" -> integer(member.getValue());
-      case "#tup" -> new Value.TupleValue(elements(member.getValue()).stream().map(ValueCodec::fromJson).toList());
+      case "#tup" -> new Value.TupleValue(values(member.getValue()));
       case "#set" -> set(elements(member.getValue()));
       case "#map" -> map(elements(member.getValue()));
       default -> throw new InvalidValueException("unknown key " + member.getKey());
@@ -83,6 +87,10 @@ final class ValueCodec {
       }
     }
     return Value.map(entries);
+  }
+
+  private static List<Value> values(Json json) {
+    return elements(json).stream().map(ValueCodec::fromJson).toList();
   }
 
   private static List<Json> elements(Json json) {
@@ -132,10 +140,13 @@ final class ValueCodec {
       return new Json.Str(string.value());
     }
     if (value instanceof Value.TupleValue tuple) {
-      return tagged("#tup", new Json.Arr(tuple.elements().stream().map(ValueCodec::toJson).toList()));
+      return tagged("#tup", array(tuple.elements()));
+    }
+    if (value instanceof Value.ListValue list) {
+      return array(list.elements());
     }
     if (value instanceof Value.SetValue set) {
-      return tagged("#set", new Json.Arr(set.elements().stream().map(ValueCodec::toJson).toList()));
+      return tagged("#set", array(set.elements()));
     }
     if (value instanceof Value.MapValue map) {
       List<Json> pairs = new ArrayList<>();
@@ -149,6 +160,10 @@ final class ValueCodec {
       return Json.object("tag", new Json.Str(variant.tag()), "value", toJson(variant.value()));
     }
     throw new AssertionError(value);
+  }
+
+  private static Json array(Collection<Value> values) {
+    return new Json.Arr(values.stream().map(ValueCodec::toJson).toList());
   }
 
   private static Json tagged(String key, Json payload) {

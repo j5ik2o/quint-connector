@@ -35,6 +35,17 @@ class ValueTest {
         new Encoded(Value.tuple(), "{\"#tup\": []}"),
         new Encoded(
             Value.tuple(Value.of("a"), Value.of(1)), "{\"#tup\": [\"a\", {\"#bigint\": \"1\"}]}"),
+        new Encoded(Value.list(List.of()), "[]"),
+        new Encoded(
+            Value.list(List.of(Value.list(List.of()), Value.list(List.of(Value.of("a"), Value.of("a"))))),
+            "[[], [\"a\", \"a\"]]"),
+        new Encoded(Value.tuple(Value.list(List.of())), "{\"#tup\": [[]]}"),
+        new Encoded(Value.set(Set.of(Value.list(List.of()))), "{\"#set\": [[]]}"),
+        new Encoded(
+            Value.map(Map.of(Value.list(List.of()), Value.list(List.of()))), "{\"#map\": [[[], []]]}"),
+        new Encoded(Value.record(Map.of("xs", Value.list(List.of()))), "{\"xs\": []}"),
+        new Encoded(
+            Value.variant("Bag", Value.list(List.of())), "{\"tag\": \"Bag\", \"value\": []}"),
         new Encoded(Value.set(Set.of()), "{\"#set\": []}"),
         new Encoded(Value.set(Set.of(Value.tuple())), "{\"#set\": [{\"#tup\": []}]}"),
         new Encoded(Value.map(Map.of()), "{\"#map\": []}"),
@@ -60,7 +71,10 @@ class ValueTest {
       strings = {
         "null",
         "3",
-        "[]",
+        "[3]",
+        "[null]",
+        "{\"#set\": [[], []]}",
+        "{\"#map\": [[]]}",
         "{\"a\": null}",
         "{\"#tup\": [3]}",
         "{\"#unknown\": []}",
@@ -90,7 +104,19 @@ class ValueTest {
   }
 
   @Test
-  void ignoresTheOrderOfSetsAndMapsButNotOfTuples() {
+  void aListAndATupleWithEqualElementsDiffer() {
+    Value list = decode("[true]");
+    Value tuple = decode("{\"#tup\": [true]}");
+    assertNotEquals(list, tuple);
+    assertEquals(2, decode("{\"#set\": [[true], {\"#tup\": [true]}]}").asSet().size());
+    assertEquals(List.of(Value.of(true)), list.asList());
+    assertThrows(InvalidValueException.class, list::asTuple);
+    assertThrows(InvalidValueException.class, tuple::asList);
+  }
+
+  @Test
+  void ignoresTheOrderOfSetsAndMapsButNotOfTuplesAndLists() {
+    assertNotEquals(decode("[\"a\", \"b\"]"), decode("[\"b\", \"a\"]"));
     assertEquals(decode("{\"#set\": [\"a\", \"b\"]}"), decode("{\"#set\": [\"b\", \"a\"]}"));
     assertEquals(
         decode("{\"#map\": [[\"a\", true], [\"b\", true]]}"),
@@ -121,6 +147,7 @@ class ValueTest {
         Value::asLongExact,
         Value::asBoolean,
         Value::asTuple,
+        Value::asList,
         Value::asSet,
         Value::asMap,
         Value::asRecord,

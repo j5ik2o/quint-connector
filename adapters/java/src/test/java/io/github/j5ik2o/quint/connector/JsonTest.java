@@ -4,6 +4,7 @@ package io.github.j5ik2o.quint.connector;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,6 +47,15 @@ class JsonTest {
       })
   void rejectsMalformedText(String text) {
     assertThrows(InvalidValueException.class, () -> Json.parse(text));
+  }
+
+  @Test
+  void accepts127NestedArraysAndObjectsInBothDirections() {
+    String deepest = "{\"a\": " + "[".repeat(126) + "]".repeat(126) + "}";
+    Json json = Json.parse(deepest);
+    assertEquals(deepest, json.write());
+    assertThrows(InvalidValueException.class, () -> Json.parse("[" + deepest + "]"));
+    assertThrows(InvalidValueException.class, () -> new Json.Arr(List.of(json)).write());
   }
 
   @Test

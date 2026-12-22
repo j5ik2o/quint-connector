@@ -12,6 +12,11 @@ import java.util.regex.Pattern;
 
 /** A strict JSON tree (RFC 8259). A number keeps its text, so that nothing can round it. */
 sealed interface Json {
+  /** The limit of {@code spec/itf.md} section 3.10 for one message. */
+  int MAX_DEPTH = 127;
+
+  String TOO_DEEP = "more than " + MAX_DEPTH + " nested arrays and objects";
+
   record Obj(Map<String, Json> members) implements Json {
     Json get(String key) {
       Json value = members.get(key);
@@ -49,14 +54,17 @@ sealed interface Json {
     return new Parser(text).document();
   }
 
-  /** Writes the tree on one line. */
+  /** Writes the tree on one line. Fails for a tree that {@link #parse} cannot read again. */
   default String write() {
     StringBuilder out = new StringBuilder();
-    write(this, out);
+    write(this, out, 0);
     return out.toString();
   }
 
-  private static void write(Json json, StringBuilder out) {
+  private static void write(Json json, StringBuilder out, int depth) {
+    if (depth == MAX_DEPTH && (json instanceof Obj || json instanceof Arr)) {
+      throw new InvalidValueException(TOO_DEEP);
+    }
     if (json instanceof Obj object) {
       String separator = "";
       out.append('{');
@@ -64,7 +72,7 @@ sealed interface Json {
         out.append(separator);
         writeString(member.getKey(), out);
         out.append(": ");
-        write(member.getValue(), out);
+        write(member.getValue(), out, depth + 1);
         separator = ", ";
       }
       out.append('}');
@@ -73,7 +81,7 @@ sealed interface Json {
       out.append('[');
       for (Json element : array.elements()) {
         out.append(separator);
-        write(element, out);
+        write(element, out, depth + 1);
         separator = ", ";
       }
       out.append(']');
@@ -105,7 +113,6 @@ sealed interface Json {
 
   /** Recursive descent over one document. */
   final class Parser {
-    private static final int MAX_DEPTH = 512;
     private static final Pattern NUMBER =
         Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
     private static final Pattern HEX = Pattern.compile("[0-9a-fA-F]{4}");
@@ -145,7 +152,7 @@ sealed interface Json {
 
     private Json nested(Supplier<Json> container) {
       if (++depth > MAX_DEPTH) {
-        throw error("more than " + MAX_DEPTH + " nested arrays and objects");
+        throw error(TOO_DEEP);
       }
       position++;
       Json value = container.get();

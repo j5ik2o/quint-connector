@@ -37,6 +37,13 @@ public sealed interface Value {
     }
   }
 
+  /** A list. It never equals a tuple with the same elements. */
+  record ListValue(List<Value> elements) implements Value {
+    public ListValue {
+      elements = List.copyOf(elements);
+    }
+  }
+
   record SetValue(Set<Value> elements) implements Value {
     public SetValue {
       elements = Collections.unmodifiableSet(new LinkedHashSet<>(requireNoNulls(elements)));
@@ -87,6 +94,10 @@ public sealed interface Value {
 
   static Value tuple(Value... elements) {
     return new TupleValue(List.of(elements));
+  }
+
+  static Value list(List<Value> elements) {
+    return new ListValue(elements);
   }
 
   static Value set(Set<Value> elements) {
@@ -150,6 +161,10 @@ public sealed interface Value {
 
   default List<Value> asTuple() {
     return as(TupleValue.class, "a tuple").elements();
+  }
+
+  default List<Value> asList() {
+    return as(ListValue.class, "a list").elements();
   }
 
   default Set<Value> asSet() {

@@ -72,13 +72,14 @@ public class DriverProcessTests
             ["labels"] = """{"#map": []}""",
             ["profile"] = """{"name": "", "active": false}""",
             ["shape"] = """{"tag": "Empty", "value": {"#tup": []}}""",
+            ["rows"] = "[]",
         };
         var initialState = Reply();
         var step = 0;
 
         using var driver = DriverProcess.Start(broken ? ["values", "--broken"] : ["values"]);
         await driver.Exchange(
-            (Hello, """{"ok": true, "protocol_version": 1, "compare_fields": ["number", "flag", "text", "pair", "members", "labels", "profile", "shape"], "known_actions": ["SetNumber", "SetFlag", "SetText", "SwapPair", "AddMembers", "MergeLabels", "InvertProfile", "RotateShape"]}"""),
+            (Hello, """{"ok": true, "protocol_version": 1, "compare_fields": ["number", "flag", "text", "pair", "members", "labels", "profile", "shape", "rows"], "known_actions": ["SetNumber", "SetFlag", "SetText", "SwapPair", "AddMembers", "MergeLabels", "InvertProfile", "RotateShape", "AppendRows"]}"""),
             (init, initialState));
         await Step("SetNumber", "newNumber", """{"#bigint": "1000000000000000000000000000000"}""", "number");
         await Step("SetFlag", "newFlag", "true", "flag");
@@ -91,6 +92,8 @@ public class DriverProcessTests
         await Step("InvertProfile", "newProfile", """{"name": "bob", "active": false}""", "profile", """{"name": "bob", "active": true}""");
         await Step("RotateShape", "newShape", """{"tag": "Circle", "value": {"#bigint": "3"}}""", "shape");
         await Step("RotateShape", "newShape", """{"tag": "Rect", "value": {"width": {"#bigint": "1"}, "height": {"#bigint": "2"}}}""", "shape", """{"tag": "Rect", "value": {"width": {"#bigint": "2"}, "height": {"#bigint": "1"}}}""");
+        await Step("AppendRows", "newRows", """[[{"#bigint": "2"}, {"#bigint": "1"}], []]""", "rows");
+        await Step("AppendRows", "newRows", "[[]]", "rows", """[[{"#bigint": "2"}, {"#bigint": "1"}], [], []]""");
         await driver.Exchange(
             (init.Replace("\"trace_index\": 0", "\"trace_index\": 1", StringComparison.Ordinal), initialState),
             (Shutdown, Ok));
