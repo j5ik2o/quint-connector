@@ -46,6 +46,6 @@ void main() {
   for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm, ProcessSignal.sigkill]) {
     test('the end of the test process by $signal stops the driver', () async {
       await expectStopped(timeLimit: 600, stop: (test) => test.kill(signal));
-    }, skip: Platform.isWindows ? 'Windows has no /bin/sh' : null);
+    }, skip: Platform.isWindows ? 'nothing watches the test process on Windows' : null);
   }
 }

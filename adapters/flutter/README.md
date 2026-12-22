@@ -8,8 +8,8 @@ Check a Dart implementation against a Quint specification, from `dart test` or
 | `quint_connector.dart` | The driver side: your code answers the requests of the `quint-connector` program |
 | `replay.dart` | The test side: starts a replay and reports the result |
 
-The package needs Dart 3.7 or later. It has no dependencies, and it does not
-depend on Flutter. It does not read ITF files, start Quint, or compare states.
+The package needs Dart 3.7 or later. Its only dependency is `test_api`, which `test`
+and `flutter_test` also use. It does not depend on Flutter. It does not read ITF files, start Quint, or compare states.
 The `quint-connector` program does that, as defined in
 [`spec/sidecar-protocol.md`](../../spec/sidecar-protocol.md).
 
@@ -146,8 +146,36 @@ driver is therefore always a plain Dart program, also in a Flutter project:
     trace is missing. The message says why.
 - **Time limits.** `ReplayOptions` has `initTimeout` and `stepTimeout`. The test
   framework has its own limit of 30 seconds for each test. For a slow
-  implementation, also raise that one with `timeout:`. It does not stop a replay
-  that is running, but the limits of the program do.
+  implementation, also raise that one with `timeout:`. When a test ends before its
+  replay, the program, Quint, and the driver stop.
+
+### Interrupted tests
+
+Call `replayFiles` and `replayGenerated` only from a test, `setUp`, or `setUpAll`,
+because they register a tear-down that stops the replay. The program then stops Quint
+and the driver.
+
+On Linux and macOS, a small `/bin/sh` process also watches the test process during the
+replay. If the test process ends in any way, the shell stops the program. The package
+installs no signal handler, so your own code reacts to signals as before.
+
+| Event | Linux and macOS | Windows |
+| ----- | --------------- | ------- |
+| The test reaches its time limit | The replay stops | The replay stops |
+| Ctrl+C in the terminal | The replay stops | Not tested |
+| SIGTERM or SIGINT to `flutter test` | The replay stops | |
+| SIGTERM or SIGINT to `dart test` | `dart test` waits for the current test, at most until its time limit. A second signal stops the replay at once. | |
+| Something kills the test process | The replay stops | The program goes on |
+| Something kills only the `flutter` tool | The replay goes on until its test ends, at most until the time limit of the test | Not tested |
+| The terminal closes (SIGHUP to all its processes) | The program ends, but Quint and the driver can go on | |
+
+What goes on has these limits:
+
+- A program that goes on stops the driver at `initTimeout` or `stepTimeout`, and it
+  ends after the last trace. Quint has no time limit, so it goes on until it has
+  generated the traces.
+- After the terminal closes, a driver ends when its current `init` or `step` returns.
+  A driver that hangs goes on until you stop it.
 
 What the driver writes to standard error appears in the output of the test.
 
