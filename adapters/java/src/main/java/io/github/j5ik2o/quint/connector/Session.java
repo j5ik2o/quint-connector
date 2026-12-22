@@ -16,8 +16,11 @@ final class Session {
   // Weak, so that the implementations of finished traces can be collected.
   private final List<WeakReference<Driver>> usedDrivers = new ArrayList<>();
 
+  private boolean awaitsHello = true;
   private boolean greeted;
   private Trace trace;
+  // Null until the first init, which can have any index.
+  private Long nextTrace;
 
   /** The trace that is being replayed. {@code nextStep} is the only step that may come next. */
   private record Trace(Driver driver, long index, long nextStep) {}
@@ -28,8 +31,8 @@ final class Session {
   }
 
   Json.Obj handle(Request request) throws Exception {
-    if (request instanceof Request.Hello) {
-      return hello();
+    if (request instanceof Request.Hello hello) {
+      return hello(hello);
     }
     if (request instanceof Request.Init init) {
       return init(init);
@@ -42,11 +45,12 @@ final class Session {
     return ok(Map.of());
   }
 
-  private Json.Obj hello() {
-    if (greeted) {
-      throw new IllegalStateException("hello was already sent");
+  private Json.Obj hello(Request.Hello request) {
+    if (!awaitsHello) {
+      throw new IllegalStateException("hello is not the first request");
     }
-    greeted = true;
+    awaitsHello = false;
+    greeted = request.isSameVersion();
     Map<String, Json> members = new LinkedHashMap<>();
     members.put("protocol_version", new Json.Num(Integer.toString(Request.PROTOCOL_VERSION)));
     members.put("compare_fields", strings(config.compareFields()));
@@ -56,8 +60,13 @@ final class Session {
 
   private Json.Obj init(Request.Init request) throws Exception {
     if (!greeted) {
-      throw new IllegalStateException("init before hello");
+      throw new IllegalStateException("init before a hello with protocol version " + Request.PROTOCOL_VERSION);
     }
+    if (nextTrace != null && request.traceIndex() != nextTrace) {
+      throw new IllegalStateException(
+          "expected trace " + nextTrace + ", got trace " + request.traceIndex());
+    }
+    nextTrace = request.traceIndex() + 1;
     close();
     Driver driver = factory.init(request.picks());
     if (driver == null || usedDrivers.stream().anyMatch(used -> used.refersTo(driver))) {
@@ -85,8 +94,12 @@ final class Session {
     return state(trace.driver());
   }
 
-  /** Releases the driver of the current trace. No step is possible until the next init. */
+  /**
+   * Releases the driver of the current trace. No step is possible until the next init, and no hello
+   * at all. This also runs after every request that failed.
+   */
   void close() throws Exception {
+    awaitsHello = false;
     if (trace != null) {
       Driver driver = trace.driver();
       trace = null;
