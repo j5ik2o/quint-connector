@@ -69,7 +69,6 @@ impl Scratch {
   }
 
   /// The number of temporary files and directories of the core.
-  #[cfg(unix)]
   pub fn temporary_files(&self) -> usize {
     fs::read_dir(self.0.join("tmp")).unwrap().count()
   }
@@ -141,6 +140,8 @@ pub fn start_with<'a>(mut core: Command, scratch: &'a Scratch, args: &[impl AsRe
     .args(args.iter().map(AsRef::as_ref))
     .env("PATH", "")
     .env("TMPDIR", scratch.path().join("tmp"))
+    // The name of that variable on Windows.
+    .env("TMP", scratch.path().join("tmp"))
     .env("FAULTY_DRIVER_DIR", scratch.path())
     .stdin(Stdio::null())
     .stdout(File::create(scratch.path().join("stdout")).unwrap())

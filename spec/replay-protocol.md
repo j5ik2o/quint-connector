@@ -159,8 +159,13 @@ Windows they end with the core, however the core ends. When Quint itself
 ends, the core kills the processes that Quint left behind.
 
 The core removes the temporary directory after it has read the traces, and
-also when one of these signals ends it. The directory stays when the core
-ends in another way, for example by SIGKILL, or by Ctrl-C on Windows.
+also when one of these signals ends it. On Windows, it does so when Ctrl-C,
+Ctrl-Break, or the end of its console ends it. A core that starts with Ctrl-C
+ignored goes on ignoring it. The directory stays when the core ends in another
+way, for example by SIGKILL, or by `TerminateProcess` on Windows. It also stays
+when the system refuses to remove it, for example because another program holds
+a file in it open. The core tries for at most 4 seconds before a signal or a
+console event ends it.
 
 ### 6.2 `replay-file` — replay a committed trace, no Quint needed
 

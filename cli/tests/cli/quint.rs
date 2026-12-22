@@ -57,6 +57,35 @@ fn a_core_that_starts_with_an_ignored_sighup_goes_on_ignoring_it() {
   assert_eq!(scratch.temporary_files(), 0);
 }
 
+#[cfg(windows)]
+#[test]
+fn ctrl_c_and_ctrl_break_kill_quint_and_a_process_without_a_parent_and_remove_the_traces() {
+  use std::os::windows::process::CommandExt;
+  use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+
+  /// The core gets a console of its own, so that the event reaches no test.
+  const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+  const STATUS_CONTROL_C_EXIT: i32 = 0xC000_013A_u32 as i32;
+
+  // The core inherits whether Ctrl+C is ignored. Git Bash starts this test so.
+  // SAFETY: without a handler, the function only changes that attribute.
+  assert_ne!(unsafe { SetConsoleCtrlHandler(None, 0) }, 0);
+
+  for event in ["ctrl-c", "ctrl-break"] {
+    let scratch = Scratch::new();
+    let mut core = core();
+    core.creation_flags(CREATE_NO_WINDOW);
+    let mut run = start_hanging(core, &scratch);
+    assert_eq!(scratch.temporary_files(), 1);
+    let sent = Command::new(example("console_event")).args([event, &run.child.id().to_string()]).status().unwrap();
+    assert!(sent.success(), "{event}");
+    wait_until("the core has ended", || run.child.try_wait().unwrap().is_some());
+    assert_eq!(run.child.wait().unwrap().code(), Some(STATUS_CONTROL_C_EXIT), "{event}");
+    scratch.assert_no_process_left(&["alive-child", "alive-quint"]);
+    assert_eq!(scratch.temporary_files(), 0, "after {event}");
+  }
+}
+
 // Windows has no signal that a program can catch when another one ends it.
 #[cfg(windows)]
 #[test]
