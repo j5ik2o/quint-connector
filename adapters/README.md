@@ -4,14 +4,16 @@ Thin per-language adapters for quint-connector.
 
 NOT in Phase 0/1. This directory is a placeholder.
 
-Phase 2 adds Java and C# adapters (sidecar mode: the Rust core runs
-as a separate process and the adapter speaks the replay protocol in
-`spec/replay-protocol.md` over JSON). Phase 3 adds C and Flutter.
-Each adapter implements only three things: `apply` (translate a
-Quint action + nondet picks into implementation calls), `project`
-(extract the implementation state into a comparable shape), and
-`expected` (read the specification state). No adapter reads ITF
-itself and no adapter invokes Quint.
+Phase 2 adds Java and C# adapters. Phase 3 adds C, Flutter, and
+TypeScript. The Rust core starts the driver as a child process, and the
+adapter answers its requests as defined in
+[`spec/sidecar-protocol.md`](../spec/sidecar-protocol.md). That document
+is enough to write an adapter.
+
+The driver code does only two things: `apply` (translate a Quint action
+and its nondet picks into implementation calls) and `project` (extract
+the implementation state into a comparable shape). No adapter reads ITF
+files, invokes Quint, or compares states.
 
 Every adapter must pass the conformance set. See
 `spec/conformance/README.md` for how to run it.
