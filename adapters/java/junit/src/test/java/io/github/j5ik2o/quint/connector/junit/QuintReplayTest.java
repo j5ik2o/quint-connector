@@ -257,6 +257,17 @@ class QuintReplayTest {
     }
   }
 
+  @Test
+  void aProcessThatHoldsTheOutputDoesNotHideTheReport() throws Exception {
+    List<String> command =
+        QuintReplay.javaCommand(System.getProperty("java.class.path"), FaultyDriver.class);
+    command.add("leave");
+    String output = CoreProcess.run(command).standardOutput().strip();
+    String text = "the output of a program that leaves process ";
+    assertTrue(output.startsWith(text), output);
+    ProcessHandle.of(Long.parseLong(output.substring(text.length()))).orElseThrow().destroy();
+  }
+
   private static void assertStopsWith(String message, org.junit.jupiter.api.function.Executable action) {
     AssertionFailedError error = assertThrows(AssertionFailedError.class, action);
     assertFalse(error instanceof ReplayFailedError);
