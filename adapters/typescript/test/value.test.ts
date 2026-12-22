@@ -247,3 +247,12 @@ test("the text of a value is the text of the core", () => {
   );
   expect(formatValue(value)).toBe('{a: Map(1 -> [true]), b: Set(("x\\"\\0\\u{200b}", None(())))}');
 });
+
+test.each([
+  ["\u00e9 e\u0301", "\u00e9 e\\u{301}"],
+  ["\u0bca \u0bc6\u0bbe", "\u0bca \u0bc6\\u{bbe}"],
+  ["\u2764\ufe0f a\u20dd \u3164", "\u2764\\u{fe0f} a\\u{20dd} \\u{3164}"],
+  ["\uff76\uff9e", "\uff76\uff9e"],
+])("the text of %j is the text of the core", (value, text) => {
+  expect(formatValue(value)).toBe(`"${text}"`);
+});
