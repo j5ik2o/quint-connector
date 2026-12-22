@@ -150,12 +150,16 @@ test("a cancelled replay stops the driver", async () => {
   const directory = mkdtempSync(join(tmpdir(), "quint-connector-test-"));
   const file = join(directory, "pid");
   const cancel = new AbortController();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const driver = nodeDriver(driverFile("hanging-driver.js"), file);
   const outcome = expect(replayFile(driver, [TRACE], { signal: cancel.signal })).rejects.toThrow("enough");
   const pid = await vi.waitFor(() => Number(readFileSync(file, "utf8")), 20_000);
   expect(() => process.kill(pid, 0)).not.toThrow();
   cancel.abort(new Error("enough"));
   await outcome;
+  const text = log.mock.calls.join("\n");
+  log.mockRestore();
+  expect(text).toContain("the driver hangs");
   await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 5000);
   rmSync(directory, { recursive: true });
 });

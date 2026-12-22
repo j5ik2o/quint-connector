@@ -18,7 +18,7 @@ const HOW_TO_FIX = `Install it with
   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
 and put it on PATH, or set the environment variable ${VARIABLE} or the option "cli" to its path.`;
 
-/** Runs the `quint-connector` program. */
+/** Runs the `quint-connector` program. It returns the log also after `signal` stopped the program. */
 export async function runCore(
   cli: string | undefined,
   args: readonly string[],
@@ -51,7 +51,6 @@ export async function runCore(
     } finally {
       signal?.removeEventListener("abort", stop);
     }
-    signal?.throwIfAborted();
     return { exitCode, output: readFileSync(outputFile, "utf8"), errors: readFileSync(errorFile, "utf8") };
   } finally {
     removeQuietly(directory);
