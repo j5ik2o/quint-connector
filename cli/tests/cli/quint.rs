@@ -13,7 +13,8 @@ fn run_quint<'a>(scratch: &'a Scratch, main: &str) -> Run<'a> {
 /// A run in which Quint and a process without a parent never end.
 fn start_hanging(scratch: &Scratch) -> Run<'_> {
   let run = run_quint(scratch, "hang");
-  wait_until("the child of Quint runs", || scratch.is_alive("alive-child"));
+  // Quint takes this lock when the other process runs and has lost its parent.
+  wait_until("Quint and its child run", || scratch.is_alive("alive-quint"));
   run
 }
 
