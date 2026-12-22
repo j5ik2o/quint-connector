@@ -80,8 +80,8 @@ integer in ITF.
   error. This is deliberate: JSON numbers lose precision across
   languages, and ITF requires the `#bigint` tagged object so the
   contract behaves identically in every language.
-- A `#bigint` string that is not a valid decimal integer is a decoding
-  error.
+- A `#bigint` string is an optional `-` and decimal digits, with no leading
+  zeros. Any other string is a decoding error.
 
 ### 3.2 Booleans
 
@@ -143,6 +143,8 @@ A Quint sum type is serialised as a JSON object with exactly the keys
   it appears.
 - A JSON object with an unknown `#`-prefixed key (anything other than
   `#bigint`, `#tup`, `#set`, `#map`, `#meta`) is a decoding error.
+- A JSON object with a repeated key is an error anywhere in the document.
+  Many JSON parsers keep only the last value by default.
 
 ## 4. State decoding and comparison scope
 
