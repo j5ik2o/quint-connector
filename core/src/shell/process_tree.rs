@@ -184,9 +184,13 @@ fn kill_all(child: &mut dyn ChildWrapper) {
   groups.remove(&child.id());
 }
 
-/// Kill Quint, the driver, and all processes that they started when this
-/// process gets SIGINT or SIGTERM, and then end as the signal asks. They have
-/// process groups of their own, so Ctrl-C in a terminal does not reach them.
+/// When this process gets SIGHUP, SIGINT, or SIGTERM, kill Quint, the driver,
+/// and all processes that they started, remove the generated traces, and then
+/// end as the signal asks. The processes have process groups of their own, so
+/// Ctrl-C in a terminal does not reach them.
+///
+/// A SIGHUP that this process ignores, for example because `nohup` started
+/// it, stays ignored.
 ///
 /// On Windows they share the console and get Ctrl-C themselves.
 ///
@@ -198,15 +202,20 @@ fn kill_all(child: &mut dyn ChildWrapper) {
 pub fn kill_processes_on_signal() -> Result<()> {
   #[cfg(unix)]
   {
+    use super::trace_directory::remove_all;
     use nix::sys::signal::{killpg, Signal};
-    use signal_hook::consts::{SIGINT, SIGTERM};
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 
     static INSTALLED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
     let mut installed = INSTALLED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if *installed {
       return Ok(());
     }
-    let mut signals = signal_hook::iterator::Signals::new([SIGINT, SIGTERM])?;
+    let mut handled = vec![SIGINT, SIGTERM];
+    if !ignores_sighup()? {
+      handled.push(SIGHUP);
+    }
+    let mut signals = signal_hook::iterator::Signals::new(handled)?;
     *installed = true;
     thread::spawn(move || {
       if let Some(signal) = signals.forever().next() {
@@ -215,11 +224,26 @@ pub fn kill_processes_on_signal() -> Result<()> {
         for group in groups.iter() {
           let _ = killpg(nix::unistd::Pid::from_raw(*group as i32), Signal::SIGKILL);
         }
+        let _directories = remove_all();
         let _ = signal_hook::low_level::emulate_default_handler(signal);
       }
     });
   }
   Ok(())
+}
+
+#[cfg(unix)]
+fn ignores_sighup() -> Result<bool> {
+  use nix::libc;
+
+  let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+  // SAFETY: without a new action, `sigaction` only writes the current one to
+  // `action`, which is valid for that.
+  if unsafe { libc::sigaction(libc::SIGHUP, std::ptr::null(), action.as_mut_ptr()) } != 0 {
+    return Err(Error::last_os_error());
+  }
+  // SAFETY: the call succeeded, so it wrote `action`.
+  Ok(unsafe { action.assume_init() }.sa_sigaction == libc::SIG_IGN)
 }
 
 #[cfg(all(test, unix))]

@@ -6,6 +6,7 @@ pub mod new_traces;
 mod process_tree;
 pub mod quint;
 pub mod sidecar;
+mod trace_directory;
 pub mod trace_file;
 
 pub use new_traces::{new_traces, seed_of_new_run};
