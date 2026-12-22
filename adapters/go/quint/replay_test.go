@@ -7,9 +7,11 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,8 +19,9 @@ import (
 )
 
 const (
-	fakeVariable = "QUINT_CONNECTOR_TEST_FAKE"
-	onePass      = `{"outcome":"pass","traces":[{"trace_index":0,"steps_checked":1}]}`
+	fakeVariable   = "QUINT_CONNECTOR_TEST_FAKE"
+	handleVariable = "QUINT_CONNECTOR_TEST_HANDLE"
+	onePass        = `{"outcome":"pass","traces":[{"trace_index":0,"steps_checked":1}]}`
 )
 
 // runFakeProgram lets the test binary stand in for another program, which the environment variable names.
@@ -255,34 +258,45 @@ func TestHangingReplay(t *testing.T) {
 	if os.Getenv(addressVariable) == "" {
 		t.Skip("TestStoppedTestStopsTheDriver runs this")
 	}
+	if os.Getenv(handleVariable) != "" {
+		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+	}
 	quint.ReplayFile{Driver: quint.TestBinary("hang"), Traces: []string{writeTrace(t)},
 		Options: quint.Options{StepTimeout: time.Hour}}.MustPass(t)
 }
 
 func TestStoppedTestStopsTheDriver(t *testing.T) {
 	t.Parallel()
-	stops := map[string]func(*os.Process) error{
-		"at the time limit": func(*os.Process) error { return nil },
-	}
+	const timeLimit, handled = "at the time limit", "SIGINT that the test handles"
+	stops := map[string]os.Signal{timeLimit: nil}
 	if runtime.GOOS == "windows" {
-		stops["killed"] = (*os.Process).Kill
+		stops["killed"] = os.Kill
 	} else {
-		stops["interrupted"] = func(p *os.Process) error { return p.Signal(os.Interrupt) }
+		stops["SIGINT"] = syscall.SIGINT
+		stops["SIGTERM"] = syscall.SIGTERM
+		stops["SIGHUP"] = syscall.SIGHUP
+		stops[handled] = syscall.SIGINT
 	}
 	for name, stop := range stops {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			if stop != nil && signal.Ignored(stop) {
+				t.Skip("the test binary inherits that the signal is ignored, for example from nohup")
+			}
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer listener.Close()
 			limit := "60s"
-			if name == "at the time limit" {
+			if name == timeLimit {
 				limit = "12s"
 			}
 			test := exec.Command(os.Args[0], "-test.run=^TestHangingReplay$", "-test.timeout="+limit)
 			test.Env = append(os.Environ(), addressVariable+"="+listener.Addr().String())
+			if name == handled {
+				test.Env = append(test.Env, handleVariable+"=1")
+			}
 			var output strings.Builder
 			test.Stdout, test.Stderr = &output, &output
 			test.WaitDelay = time.Second
@@ -300,8 +314,10 @@ func TestStoppedTestStopsTheDriver(t *testing.T) {
 				t.Fatalf("the driver did not start: %v\n%s", <-ended, &output)
 			}
 			defer driver.Close()
-			if err := stop(test.Process); err != nil {
-				t.Error(err)
+			if stop != nil {
+				if err := test.Process.Signal(stop); err != nil {
+					t.Error(err)
+				}
 			}
 			if err := <-ended; err == nil {
 				t.Error("the test passed")
@@ -312,11 +328,16 @@ func TestStoppedTestStopsTheDriver(t *testing.T) {
 				t.Errorf("the driver still runs: %v", err)
 			}
 			switch name {
-			case "at the time limit":
+			case timeLimit:
 				expectText(t, output.String(), "--- FAIL: TestHangingReplay", "time limit of go test")
-			case "interrupted":
-				if code := test.ProcessState.ExitCode(); code != -1 {
-					t.Errorf("the test must end from the signal, but it has the exit code %d", code)
+			case handled:
+				expectText(t, output.String(), "--- FAIL: TestHangingReplay", `the test got the signal "interrupt"`)
+				if code := test.ProcessState.ExitCode(); code != 1 {
+					t.Errorf("the test must fail with the exit code 1, but it ended with %v", test.ProcessState)
+				}
+			case "SIGINT", "SIGTERM", "SIGHUP":
+				if status := test.ProcessState.Sys().(syscall.WaitStatus); !status.Signaled() || status.Signal() != stop {
+					t.Errorf("the test must end from the signal %q, but it ended with %v", stop, test.ProcessState)
 				}
 			}
 		})

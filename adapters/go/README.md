@@ -203,8 +203,9 @@ Two kinds of output make the replay fail:
 - **Time limits.** `InitTimeout` and `StepTimeout` limit the driver. If the limit
   of `go test -timeout` is near, the helper stops the program, Quint, and the
   driver, and fails the test. It also stops them on Ctrl+C and, on Linux and
-  macOS, on SIGTERM and SIGHUP. If something kills the test binary on Linux or
-  macOS, they stop at these limits.
+  macOS, on SIGTERM and SIGHUP. The signal then ends the test binary. If your own
+  code handles the signal, the replay fails about 5 seconds later instead. If
+  something kills the test binary on Linux or macOS, they stop at these limits.
 
 The common settings are in `quint.Options`:
 
