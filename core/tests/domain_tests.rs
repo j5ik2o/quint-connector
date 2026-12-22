@@ -18,7 +18,7 @@
 
 use counter_example::CounterDriver;
 use num_bigint::BigInt;
-use quint_connector_core::domain::itf::{decode_value, parse_trace, ItfTrace};
+use quint_connector_core::domain::itf::{decode_value, encode_value, parse_trace, ItfError, ItfTrace, TraceError};
 use quint_connector_core::domain::replay::{replay_trace, Config, Driver, ReplayError, State, Step};
 use quint_connector_core::domain::seed::resolve_seed;
 use quint_connector_core::domain::value::QuintValue;
@@ -83,9 +83,53 @@ fn null_and_bare_arrays_are_rejected() {
 }
 
 #[test]
-fn trace_with_zero_states_is_unreadable() {
-  let text = r##"{"#meta": {"format": "ITF", "status": "ok"}, "states": []}"##;
-  assert!(parse_trace(text).is_err());
+fn trace_with_zero_states_fails_the_replay_as_empty() {
+  let trace = parse_trace(r##"{"#meta": {"format": "ITF", "status": "ok"}, "states": []}"##).unwrap();
+  let result = replay_trace(&trace, &mut CounterDriver::new(), &counter_config(), 2);
+  assert_eq!(result, Err(ReplayError::EmptyTrace { trace_index: 2 }));
+}
+
+#[test]
+fn state_without_nondet_picks_is_unreadable_and_named() {
+  let text = r##"{"states": [
+    {"count": {"#bigint": "0"}, "mbt::actionTaken": "init", "mbt::nondetPicks": {}},
+    {"count": {"#bigint": "1"}, "mbt::actionTaken": "Increment"}
+  ]}"##;
+  let error = parse_trace(text).unwrap_err();
+  let reason = "the state has no mbt::nondetPicks".to_string();
+  let action = Some("Increment".to_string());
+  assert_eq!(error, TraceError::State { step_index: 1, action: action.clone(), reason: ItfError(reason.clone()) });
+  assert_eq!(
+    ReplayError::from_trace_error(2, error),
+    Ok(ReplayError::UnreadableStep { trace_index: 2, step_index: 1, action, reason })
+  );
+}
+
+#[test]
+fn repeated_keys_are_rejected_at_any_depth() {
+  for text in [
+    r#"{"states": [], "states": []}"#,
+    r#"{"states": [], "x": [{"a": {"b": 1, "c": 2, "b": 1}}]}"#,
+    r#"{"states": [], "a": 1, "\u0061": 1}"#,
+  ] {
+    let error = parse_trace(text).unwrap_err();
+    assert!(matches!(&error, TraceError::Document(e) if e.0.contains("repeated key")), "{text}: {error}");
+  }
+}
+
+#[test]
+fn encoding_is_the_inverse_of_decoding() {
+  for json in [
+    json!({"#bigint": "-123456789012345678901234567890"}),
+    json!(true),
+    json!("a \"text\""),
+    json!({"#tup": []}),
+    json!({"#set": [{"#bigint": "1"}, {"#bigint": "2"}]}),
+    json!({"#map": [[{"#tup": [{"#bigint": "1"}]}, {"a": false, "b": "x"}]]}),
+    json!({"tag": "Some", "value": {"tag": "None", "value": {"#tup": []}}}),
+  ] {
+    assert_eq!(encode_value(&decode_value(&json).unwrap()), json);
+  }
 }
 
 #[test]
@@ -170,7 +214,10 @@ fn unknown_action_fails_closed() {
 fn empty_trace_fails_closed() {
   let trace = ItfTrace { source: None, states: vec![] };
   let mut driver = CounterDriver::new();
-  assert!(matches!(replay_trace(&trace, &mut driver, &counter_config(), 0), Err(ReplayError::EmptyTrace)));
+  assert!(matches!(
+    replay_trace(&trace, &mut driver, &counter_config(), 0),
+    Err(ReplayError::EmptyTrace { trace_index: 0 })
+  ));
 }
 
 #[test]

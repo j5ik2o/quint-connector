@@ -4,6 +4,7 @@
 //! The pinned Quint version is checked before generation so a replay
 //! can never silently run under another Quint.
 
+use super::trace_file::natural_order;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -98,7 +99,7 @@ pub struct GenerateTracesArgs<'a> {
 /// The shell creates `out_dir` if needed. Quint writes files named
 /// `trace_{seq}.itf.json` when `--out-itf` ends in `{seq}`; this
 /// function passes exactly that pattern and collects the files it
-/// finds afterwards, sorted by name.
+/// finds afterwards, sorted by `{seq}`.
 ///
 /// # Errors
 ///
@@ -157,7 +158,7 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, Sh
       traces.push(entry.path());
     }
   }
-  traces.sort();
+  traces.sort_by(|a, b| natural_order(a, b));
   if traces.is_empty() {
     return err(
       "quint run --mbt succeeded but produced no trace files; the spec may be unsatisfiable or the main module wrong",

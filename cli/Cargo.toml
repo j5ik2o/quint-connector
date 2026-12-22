@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version.workspace = true
 license = "Apache-2.0 OR MIT"
-description = "quint-connector command line: run and replay-file (Phase 1: counter driver only)"
+description = "quint-connector command line: replay Quint traces against a driver in any language"
 repository = "https://github.com/j5ik2o/quint-connector"
 
 [[bin]]
@@ -13,7 +13,12 @@ path = "src/main.rs"
 
 [dependencies]
 quint-connector-core = { path = "../core" }
+serde_json = "1"
+
+# The example drivers in examples/ only.
+[dev-dependencies]
 counter-example = { path = "../examples/counter" }
+num-bigint = "0.5"
 
 [lints]
 workspace = true

@@ -33,8 +33,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo llvm-cov --workspace --lcov --output-path lcov.info > coverage-summary.txt 2>&1
-          cargo llvm-cov --workspace --html --output-dir coverage-html --no-run
+          # `cargo llvm-cov` does not build the example programs that the CLI
+          # tests start, but a plain `cargo test` does.
+          source <(cargo llvm-cov show-env --sh)
+          cargo test --workspace
+          cargo llvm-cov report --lcov --output-path lcov.info
+          cargo llvm-cov report --html --output-dir coverage-html
+          cargo llvm-cov report > coverage-summary.txt
           {
             echo '```'
             cat coverage-summary.txt

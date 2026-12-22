@@ -7,7 +7,7 @@
 //! (Imperative Shell side) is responsible for keeping synchronous
 //! and deterministic.
 
-use super::itf::ItfTrace;
+use super::itf::{ItfTrace, TraceError};
 use super::value::QuintValue;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -106,20 +106,39 @@ impl fmt::Display for MissingFrom {
   }
 }
 
+/// The state of a trace at which a replay failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Position {
+  /// Which trace in the run (0-based).
+  pub trace_index: usize,
+  /// Which state of the trace. State 0 is the initial state.
+  pub step_index: usize,
+  /// The action of that state.
+  pub action: String,
+}
+
+impl fmt::Display for Position {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(f, "trace {} step {} action {}", self.trace_index, self.step_index, self.action)
+  }
+}
+
 /// Why a replay failed. Every variant is a failure, never a silent
 /// success.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplayError {
   /// The trace has zero states.
-  EmptyTrace,
+  EmptyTrace { trace_index: usize },
   /// The config is invalid (e.g. an empty comparison scope).
   InvalidConfig(String),
-  /// A step's action is missing or unreadable.
+  /// A state of the trace cannot be read.
   UnreadableStep {
     /// Which trace in the run failed (0-based).
     trace_index: usize,
     /// Index of the unreadable step.
     step_index: usize,
+    /// The action of the step, when known.
+    action: Option<String>,
     /// Why the step is unreadable.
     reason: String,
   },
@@ -132,12 +151,11 @@ pub enum ReplayError {
     /// The action that the driver does not know.
     action: String,
   },
-  /// The driver reported an error while executing a step.
+  /// The driver failed.
   DriverError {
-    /// Which trace in the run failed (0-based).
-    trace_index: usize,
-    /// Index of the step that the driver could not execute.
-    step_index: usize,
+    /// The state that failed. `None` when the failure belongs to no state,
+    /// for example when a driver process does not start.
+    position: Option<Position>,
     /// The error that the driver reported.
     reason: String,
   },
@@ -165,17 +183,22 @@ pub enum ReplayError {
 impl fmt::Display for ReplayError {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match self {
-      | ReplayError::EmptyTrace => write!(f, "trace has zero states"),
+      | ReplayError::EmptyTrace { trace_index } => write!(f, "trace {trace_index} has zero states"),
       | ReplayError::InvalidConfig(reason) => write!(f, "invalid config: {reason}"),
-      | ReplayError::UnreadableStep { trace_index, step_index, reason } => {
-        write!(f, "trace {trace_index} step {step_index} is unreadable: {reason}")
+      | ReplayError::UnreadableStep { trace_index, step_index, action, reason } => {
+        write!(f, "trace {trace_index} step {step_index}")?;
+        if let Some(action) = action {
+          write!(f, " action {action}")?;
+        }
+        write!(f, " is unreadable: {reason}")
       },
       | ReplayError::UnknownAction { trace_index, step_index, action } => {
         write!(f, "trace {trace_index} step {step_index}: unknown action {action:?}")
       },
-      | ReplayError::DriverError { trace_index, step_index, reason } => {
-        write!(f, "trace {trace_index} step {step_index}: driver error: {reason}")
+      | ReplayError::DriverError { position: Some(position), reason } => {
+        write!(f, "{position}: driver error: {reason}")
       },
+      | ReplayError::DriverError { position: None, reason } => write!(f, "driver error: {reason}"),
       | ReplayError::MissingField { trace_index, step_index, action, field, missing_from } => {
         write!(f, "trace {trace_index} step {step_index} action {action}: field {field} is missing from {missing_from}")
       },
@@ -185,6 +208,26 @@ impl fmt::Display for ReplayError {
 }
 
 impl std::error::Error for ReplayError {}
+
+impl ReplayError {
+  /// The failure for a trace that could not be parsed. A document that is
+  /// not a trace has no state to report, so it stays an error of its own.
+  pub fn from_trace_error(trace_index: usize, error: TraceError) -> Result<Self, TraceError> {
+    match error {
+      | TraceError::State { step_index, action, reason } => {
+        Ok(ReplayError::UnreadableStep { trace_index, step_index, action, reason: reason.0 })
+      },
+      | document => Err(document),
+    }
+  }
+
+  fn driver(trace_index: usize, step_index: usize, action: &str, reason: String) -> Self {
+    ReplayError::DriverError {
+      position: Some(Position { trace_index, step_index, action: action.to_string() }),
+      reason,
+    }
+  }
+}
 
 /// The successful result of replaying one trace.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -303,7 +346,7 @@ fn check_state<D: Driver>(
   config: &Config,
 ) -> Result<(), ReplayError> {
   let actual =
-    D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError { trace_index, step_index, reason })?;
+    D::State::from_driver(driver).map_err(|reason| ReplayError::driver(trace_index, step_index, action, reason))?;
   let expected = D::State::from_spec(&QuintValue::Record(spec_state.clone())).map_err(|reason| {
     match config.compare_fields.iter().find(|field| !spec_state.contains_key(*field)) {
       | Some(field) => ReplayError::MissingField {
@@ -313,7 +356,7 @@ fn check_state<D: Driver>(
         field: field.clone(),
         missing_from: if actual.field(field).is_some() { MissingFrom::Specification } else { MissingFrom::Both },
       },
-      | None => ReplayError::UnreadableStep { trace_index, step_index, reason },
+      | None => ReplayError::UnreadableStep { trace_index, step_index, action: Some(action.to_string()), reason },
     }
   })?;
   compare_states(trace_index, step_index, action, &actual, &expected, config)
@@ -332,6 +375,7 @@ pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, Repla
       return Err(ReplayError::UnreadableStep {
         trace_index,
         step_index: i,
+        action: None,
         reason: "mbt::actionTaken is empty".to_string(),
       });
     }
@@ -371,17 +415,18 @@ where
 {
   config.validate()?;
   if trace.states.is_empty() {
-    return Err(ReplayError::EmptyTrace);
+    return Err(ReplayError::EmptyTrace { trace_index });
   }
   let initial = &trace.states[0];
   if initial.action != "init" {
     return Err(ReplayError::UnreadableStep {
       trace_index,
       step_index: 0,
+      action: Some(initial.action.clone()),
       reason: format!("initial state action must be \"init\", got {:?}", initial.action),
     });
   }
-  driver.init(&initial.picks).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
+  driver.init(&initial.picks).map_err(|reason| ReplayError::driver(trace_index, 0, "init", reason))?;
   check_state(trace_index, 0, "init", &initial.state, driver, config)?;
 
   let steps = steps_of(trace, trace_index)?;
@@ -389,7 +434,7 @@ where
     if !config.known_actions.contains(&step.action) {
       return Err(ReplayError::UnknownAction { trace_index, step_index: step.index, action: step.action.clone() });
     }
-    driver.step(step).map_err(|reason| ReplayError::DriverError { trace_index, step_index: step.index, reason })?;
+    driver.step(step).map_err(|reason| ReplayError::driver(trace_index, step.index, &step.action, reason))?;
     check_state(trace_index, step.index, &step.action, &step.expected_state, driver, config)?;
   }
 

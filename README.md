@@ -49,10 +49,12 @@ quint-connector/
       values/            # every value type, large integers, nondet in init
   core/                  # Layer 2: the Rust core (one core, not per language)
     src/domain/          # Functional Core: pure Rust, no I/O
-    src/shell/           # Imperative Shell: Quint CLI, file reading
+    src/shell/           # Imperative Shell: Quint CLI, file reading, driver process
     tests/               # domain tests, and the conformance set 1:1
-  cli/                   # the `quint-connector` binary (thin; wires a driver)
+  cli/                   # the `quint-connector` binary (thin)
+    examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
+    java/                # Java library for driver processes
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
@@ -66,8 +68,8 @@ arbitrary-precision, never `i64` and never JSON numbers), one-step
 replay decisions, state comparison within a spec-declared scope,
 first-divergence diagnosis, and seed handling as pure functions.
 The Imperative Shell (`core/src/shell/`) is thin: it invokes the
-Quint CLI, reads `.itf.json` files, and (in Phase 2) talks to
-language adapters as defined in
+Quint CLI, reads `.itf.json` files, and starts the driver process and
+talks to it as defined in
 [`spec/sidecar-protocol.md`](spec/sidecar-protocol.md).
 
 ## Pinned Quint version
@@ -110,27 +112,59 @@ guide to writing a specification, choosing the compared state, writing
 a driver, and reading a failure, with a
 [Rust implementation](examples/rust/README.md) to copy.
 
+## Usage
+
+`quint-connector` replays traces against a driver, a program that you
+write in the language of the implementation. The driver answers the
+requests in [`spec/sidecar-protocol.md`](spec/sidecar-protocol.md) on its
+stdin and stdout.
+
+```
+quint-connector run --spec <path> --main <module> --driver-cmd <command>
+quint-connector replay-file --trace <file or directory> --driver-cmd <command>
+```
+
+`run` generates new traces, and `replay-file` replays committed ones.
+`replay-file` never starts Quint and needs no network. Repeat `--trace` to
+replay several files or directories in one run.
+
+| Option | Meaning |
+| ------ | ------- |
+| `--driver-cmd <command>` | The driver program and its arguments. Quote an argument with spaces. No shell is started. |
+| `--seed <0x...>` | `run`: the seed for Quint. `replay-file`: the seed to show in the report. |
+| `--max-samples`, `--max-steps`, `--n-traces` | `run` only: how many traces to generate, and how long. |
+| `--init-timeout-ms <n>` | Limit for the handshake and for each `init`. The default is 30000. |
+| `--step-timeout-ms <n>` | Limit for each step and for the shutdown. The default is 10000. |
+| `--restart-per-trace` | Start a new driver process for each trace. |
+| `--json` | Write the report to stdout as one JSON object. |
+
+The exit code is 0 only if every trace passes. A divergence names the trace,
+the step, the action, the field, both values, and the seed if it is known.
+Another failure has a reason and the part of the position that applies.
+The driver process and its children are stopped after every failure.
+
 ## Running the counter example
 
 Build and test (requires a Rust toolchain):
 
 ```
 cargo test
+cargo build --bins --examples
 ```
 
-Replay the committed conformance trace (no Quint needed):
+Replay the committed conformance traces (no Quint needed):
 
 ```
-cargo run --bin quint-connector -- \
-  replay-file --trace spec/conformance/counter_0.itf.json
+target/debug/quint-connector replay-file --trace spec/conformance \
+  --driver-cmd target/debug/examples/counter_driver
 ```
 
 Generate traces from the spec and replay them (needs Quint 0.35.0):
 
 ```
-cargo run --bin quint-connector -- \
-  run --spec spec/counter.qnt --main counter --seed 0x51ab \
-  --max-samples 10 --max-steps 10 --n-traces 10
+target/debug/quint-connector run --spec spec/counter.qnt --main counter \
+  --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10 \
+  --driver-cmd target/debug/examples/counter_driver
 ```
 
 The same seed reproduces the same traces: re-running the command
@@ -143,8 +177,9 @@ Negative control (the deliberately broken counter must fail, naming
 the divergent step):
 
 ```
-cargo run --bin quint-connector -- \
-  replay-file --trace spec/conformance/counter_0.itf.json --broken
+target/debug/quint-connector replay-file \
+  --trace spec/conformance/counter_0.itf.json \
+  --driver-cmd "target/debug/examples/counter_driver --broken"
 ```
 
 Expected failure: `trace 0 step 3 action Increment: field count
@@ -152,8 +187,8 @@ diverged: expected 0, actual 1`.
 
 ## What is NOT in this phase
 
-- Java / C# / C / Flutter adapters (Phase 2+). `adapters/` holds
-  only a placeholder note.
+- C / Flutter adapters (Phase 2+). See `adapters/README.md` for
+  the adapters that exist.
 - Lean proofs (Phase 4 in the design doc). The Functional Core is
   written so it can be proved later; no Lean files are included yet.
 - `quint test` / `quint verify` counterexample replay (Phase 4).
@@ -169,7 +204,9 @@ A replay fails, never silently succeeds, when:
   vacuously pass),
 - a field in the comparison scope is missing from the specification
   state, the implementation state, or both,
-- the driver reports an error.
+- the driver reports an error, does not start, crashes, exits early, or
+  runs into a timeout,
+- a reply is not exactly what the protocol allows.
 
 ## License
 

@@ -6,10 +6,13 @@
 //! lives in [`crate::shell`].
 
 pub mod itf;
+pub mod json;
 pub mod replay;
 pub mod seed;
 pub mod value;
 
-pub use itf::{parse_trace, ItfState, ItfTrace};
-pub use replay::{replay_trace, Config, Divergence, Driver, MissingFrom, ReplayError, ReplayOutcome, State, Step};
+pub use itf::{parse_trace, ItfState, ItfTrace, TraceError};
+pub use replay::{
+  replay_trace, Config, Divergence, Driver, MissingFrom, Position, ReplayError, ReplayOutcome, State, Step,
+};
 pub use value::QuintValue;
