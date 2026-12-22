@@ -251,6 +251,65 @@ jobs:
           npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
           dotnet test --no-build --project tests/QuintConnector.Xunit.Tests --explicit only
 
+  typescript:
+    name: TypeScript adapter (${{ matrix.os }}, Node.js ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest version that the library supports.
+          - os: ubuntu-latest
+            node: "22.18.0"
+          - os: ubuntu-latest
+            node: "26"
+          # The library redirects the standard streams differently on Windows.
+          - os: windows-latest
+            node: "24"
+    defaults:
+      run:
+        shell: bash
+        working-directory: adapters/typescript
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Put the CLI of this repository on PATH
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
+          cargo build --locked --package quint-connector-cli --bins
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npm test
+      - name: Test the sample project
+        working-directory: examples/typescript
+        run: |
+          npm ci
+          npm test
+      - name: Replay with a plain JavaScript project that installs the package
+        run: |
+          project=$(mktemp -d)
+          npm pack --pack-destination "$project"
+          cp test/drivers/counter-driver.js "$project/driver.mjs"
+          traces="$PWD/../../spec/conformance"
+          cd "$project"
+          npm init --yes > /dev/null
+          npm install ./*.tgz
+          quint-connector replay-file --trace "$traces" --driver-cmd "node driver.mjs"
+      # Last, because the steps above must work without Quint.
+      - name: Generate new traces and replay them
+        if: matrix.node == '26'
+        run: |
+          npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
+          npm run test:quint
+
   c:
     name: C adapter (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
