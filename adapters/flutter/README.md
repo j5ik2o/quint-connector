@@ -172,6 +172,10 @@ before.
 | Something kills only the `flutter` tool | The replay goes on until its test ends, at most until the time limit of the test | Not tested |
 | The terminal closes (SIGHUP to all its processes) | The replay stops | |
 
+On Windows, if the test process ends while Quint generates traces, for example after
+Ctrl+C, nothing can remove these. A directory with the name `quint-connector-*` then stays
+in the temporary directory.
+
 What the driver writes to standard error appears in the output of the test.
 
 ## Values
