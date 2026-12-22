@@ -63,20 +63,28 @@ bool _isProgram(File file) {
 /// If the test ends first, for example at its time limit, this stops the core. The core
 /// then stops Quint and the driver.
 Future<ReplayReport> runCore(String program, List<String> arguments) async {
-  Process? running;
+  final started = Completer<Process?>();
+  var ended = false;
   var stopped = false;
   // Before the start, because this throws if the test has already been closed.
   addTearDown(() async {
-    stopped = true;
-    running?.kill();
-    await running?.exitCode;
+    if (!ended) {
+      stopped = true;
+      final process = await started.future;
+      if (process != null) {
+        await _stop(process);
+      }
+    }
   });
   final Process process;
   try {
-    process = running = await Process.start(program, arguments);
+    process = await Process.start(program, arguments);
   } on ProcessException catch (error) {
+    ended = true;
+    started.complete(null);
     throw ReplayNotRunException('quint-connector does not start: $error');
   }
+  started.complete(process);
   final watcher = await _stopWithThisProcess(process);
   await process.stdin.close();
   // Both pipes are read at the same time, because a full pipe stops the program.
@@ -95,6 +103,7 @@ Future<ReplayReport> runCore(String program, List<String> arguments) async {
   // Before the first wait, because a stream that has ended never completes this future.
   final logEnd = log.asFuture<void>();
   final exitCode = await process.exitCode;
+  ended = true;
   // SIGKILL, because the watcher must not outlive the core. The system can reuse its ID.
   watcher?.kill(ProcessSignal.sigkill);
   final output = await report;
@@ -106,11 +115,22 @@ Future<ReplayReport> runCore(String program, List<String> arguments) async {
   return readReport(exitCode, output, errors.join('\n'));
 }
 
+/// Stops [core], Quint, and the driver.
+Future<void> _stop(Process core) async {
+  if (Platform.isWindows) {
+    // Windows has no signal that lets the core stop Quint and the driver itself.
+    await Process.run('taskkill', ['/pid', '${core.pid}', '/t', '/f']);
+  } else {
+    core.kill();
+  }
+  await core.exitCode;
+}
+
 /// Stops [core] when this process ends in any way, also by SIGKILL, which `flutter test`
 /// uses. The system then closes the pipe that the watcher reads.
 ///
 /// This needs no signal handler, which would change how the code of the user reacts.
-/// Windows has no program that can do this.
+/// Windows has no watcher.
 Future<Process?> _stopWithThisProcess(Process core) async =>
     Platform.isWindows
         ? null

@@ -152,8 +152,9 @@ driver is therefore always a plain Dart program, also in a Flutter project:
 ### Interrupted tests
 
 Call `replayFiles` and `replayGenerated` only from a test, `setUp`, or `setUpAll`,
-because they register a tear-down that stops the replay. The program then stops Quint
-and the driver.
+because they register a tear-down that stops the replay. Elsewhere they fail with a
+`StateError`. When the tear-down stops the program, the program stops Quint and the
+driver.
 
 On Linux and macOS, a small `/bin/sh` process also watches the test process during the
 replay. If the test process ends in any way, the shell stops the program. The package
