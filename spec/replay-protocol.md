@@ -170,7 +170,8 @@ therefore finds an `.exe` file or a `.cmd` file on Windows:
 A name with a dot and a path with a directory are used as they are. The version
 check and the generation use the same file. Windows runs batch files with
 `cmd.exe`, so the core must escape their arguments for `cmd.exe`, and it must
-not start Quint if it cannot. The core cannot pass a line break, for example.
+not start Quint if it cannot. The core cannot pass a line break, for example,
+and it cannot start a `.cmd` file that it found if the path has two `%`.
 
 Quint does not outlive the core. On Unix, SIGHUP, SIGINT, and SIGTERM make
 the core kill Quint and all processes that Quint started. A core that starts

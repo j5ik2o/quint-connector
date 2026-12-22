@@ -65,6 +65,21 @@ fn the_first_directory_of_path_decides_and_an_exe_file_wins_in_it() {
 }
 
 #[test]
+fn a_directory_of_path_never_stands_for_another_one() {
+  let scratch = Scratch::new();
+  for directory in ["100%", "a%OS%b"] {
+    install_batch_file(&scratch.path().join(directory), "quint.cmd");
+  }
+  // The value of `OS`.
+  fs::create_dir(scratch.path().join("aWindows_NTb")).unwrap();
+  scratch.write("aWindows_NTb/quint.cmd", "@echo another file\r\n");
+  for (path, expected) in [("100%", "a type error in the specification"), ("a%OS%b", "with two % in its path")] {
+    let output = run(&scratch, path, &["--spec", "s.qnt", "--main", "fail"]);
+    assert!(output.stderr.contains(expected), "PATH={path}: {}", output.stderr);
+  }
+}
+
+#[test]
 fn a_program_in_the_current_directory_does_not_replace_one_that_the_batch_file_names() {
   let scratch = Scratch::new();
   // npm installs a batch file that starts `node`.

@@ -52,19 +52,27 @@ impl<'a> Quint<'a> {
     Quint { name, program: PathBuf::from(name), is_found_batch_file: false }
   }
 
-  fn command(&self) -> Command {
+  fn command(&self) -> Result<Command, ShellError> {
     let mut command = Command::new(&self.program);
     if self.is_found_batch_file {
+      // `cmd.exe` replaces `%NAME%` in it, and then runs another file. The
+      // standard library escapes only the arguments.
+      if self.program.to_string_lossy().matches('%').count() > 1 {
+        return err(format!(
+          "cannot run {}: Windows cannot start a batch file with two % in its path",
+          self.program.display()
+        ));
+      }
       // Otherwise `cmd.exe` looks for the `node` in the batch file of npm in
       // the current directory first.
       command.env("NoDefaultCurrentDirectoryInExePath", "1");
     }
-    command
+    Ok(command)
   }
 
   fn version(&self) -> Result<String, ShellError> {
     let name = self.name;
-    let mut command = self.command();
+    let mut command = self.command()?;
     command.arg("--version");
     let output = output(command).map_err(|e| ShellError(format!("cannot run {name} --version: {e}")))?;
     if !output.status.success() {
@@ -93,9 +101,9 @@ impl<'a> Quint<'a> {
   }
 }
 
-/// The absolute path of the batch file for a program name without an extension, by the rules in
-/// `spec/replay-protocol.md` §6.1. `None` leaves the search to the standard
-/// library, which looks only for an `.exe` file.
+/// The absolute path of the batch file for a program name without an
+/// extension, by the rules in `spec/replay-protocol.md` §6.1. `None` leaves the
+/// search to the standard library, which looks only for an `.exe` file.
 #[cfg(windows)]
 fn batch_file_on_path(name: &str) -> Option<PathBuf> {
   if name.contains('.') || Path::new(name).file_name() != Some(OsStr::new(name)) {
@@ -201,7 +209,7 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>, out_dir: &Path) -> Result<
   if runs_in_out_dir && quint.program.components().count() > 1 {
     quint.program = absolute(&quint.program)?;
   }
-  let mut command = quint.command();
+  let mut command = quint.command()?;
   if runs_in_out_dir {
     if let Some(path) = std::env::var_os("PATH") {
       command.env("PATH", absolute_entries(&path)?);
