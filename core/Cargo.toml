@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 serde_json = "1"
-num-bigint = "0.4"
+num-bigint = "0.5"
 
 # The core's own tests use the counter example driver. This is a
 # dev-dependency only: the core library never depends on any example.
