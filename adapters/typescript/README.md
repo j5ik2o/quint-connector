@@ -245,9 +245,8 @@ argument of `runDriver`.
 - **Relative paths** start at the working directory.
 - **The log** of the driver goes to `console.error` when the replay ends.
 - **Time limits.** Vitest stops waiting after 5 seconds by default, so set a
-  longer `timeout`. Pass the `signal` of the test, so that the program and the
-  driver stop when Vitest cancels it. If this happens while `run` generates
-  traces on Linux or macOS, Quint ends by itself later. `initTimeoutMs` and
+  longer `timeout`. Pass the `signal` of the test, so that the program, Quint,
+  and the driver stop when Vitest cancels it. `initTimeoutMs` and
   `stepTimeoutMs` limit the driver.
 
 The other options are `seed` and `restartPerTrace`, and for `run` also

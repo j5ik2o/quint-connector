@@ -15,14 +15,13 @@ internal static class CoreProcess
     public static async Task<CoreResult> Run(string program, IEnumerable<string> arguments, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        var command = arguments.ToArray();
-        using var process = Start(program, command);
+        using var process = Start(program, arguments);
         using var reading = new CancellationTokenSource();
         var output = ReadToEnd(process.StandardOutput, reading.Token);
         var errors = ReadToEnd(process.StandardError, reading.Token);
 
         // The callback runs inside Cancel(), so the processes end even if the test runner ends right after it.
-        using (cancellation.Register(() => Stop(process, command[0])))
+        using (cancellation.Register(() => Stop(process)))
         {
             try
             {
@@ -45,7 +44,7 @@ internal static class CoreProcess
         return new CoreResult(process.ExitCode, await output, await errors);
     }
 
-    private static Process Start(string program, string[] arguments)
+    private static Process Start(string program, IEnumerable<string> arguments)
     {
         try
         {
@@ -86,11 +85,11 @@ internal static class CoreProcess
         return text.ToString();
     }
 
-    private static void Stop(Process process, string subcommand)
+    private static void Stop(Process process)
     {
-        // SIGTERM lets the core kill the whole process group of the driver, which includes processes that lost their
-        // parent. The core does not stop Quint, so `run` needs the walk over the process tree.
-        if (!OperatingSystem.IsWindows() && subcommand != "run")
+        // SIGTERM lets the core kill the whole process groups of Quint and of the driver, which include processes
+        // that lost their parent. Windows has no such signal.
+        if (!OperatingSystem.IsWindows())
         {
             const int sigTerm = 15;
             if (!process.HasExited)

@@ -76,8 +76,8 @@ final class CoreProcess {
     if (!process.isAlive()) {
       return;
     }
-    // The core ends the driver when it is asked to stop. Quint and, on Windows, the driver need
-    // the second step.
+    // On Unix the core ends Quint and the driver when it is asked to stop. The second step is for
+    // the driver on Windows, where the core cannot be asked, and for a core that does not react.
     List<ProcessHandle> descendants = process.descendants().toList();
     process.destroy();
     process.onExit().completeOnTimeout(process, GRACE_SECONDS, TimeUnit.SECONDS).join();

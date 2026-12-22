@@ -164,8 +164,8 @@ exits with code 0. There are two kinds of failure:
 - `AssertionFailedError`: there is no result, for example because the program or
   the traces are missing. The message says why.
 
-If a JUnit timeout interrupts the test, `QuintReplay` stops the program and the
-driver. The output of the driver appears in the output of the test.
+If a JUnit timeout interrupts the test, `QuintReplay` stops the program, Quint,
+and the driver. The output of the driver appears in the output of the test.
 
 Gradle does not run a test again if none of its inputs changed, and it does not
 know the `quint-connector` program. Call `doNotTrackState` in the test task, as

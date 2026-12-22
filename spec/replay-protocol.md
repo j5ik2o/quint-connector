@@ -152,6 +152,11 @@ generation: if `quint --version` does not match the pinned version,
 generation FAILS with a version mismatch instead of silently using
 another Quint.
 
+Quint does not outlive the core. On Unix, SIGINT and SIGTERM make the
+core kill Quint and all processes that Quint started. On Windows they end
+with the core, however the core ends. When Quint itself ends, the core
+kills the processes that Quint left behind.
+
 ### 6.2 `replay-file` — replay a committed trace, no Quint needed
 
 1. The shell reads a committed `.itf.json` file.
