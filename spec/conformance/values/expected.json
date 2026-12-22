@@ -1,0 +1,94 @@
+{
+  "suite": "values",
+  "quint_version": "0.35.0",
+  "spec": "spec/conformance/values/values.qnt",
+  "main": "values",
+  "seed": "0x51b3",
+  "command": "quint run --backend rust --mbt --seed 0x51b3 --max-samples 3 --max-steps 25 --n-traces 3 --main values spec/conformance/values/values.qnt --out-itf spec/conformance/values/values_{seq}.itf.json",
+  "compare_fields": [
+    "number",
+    "flag",
+    "text",
+    "pair",
+    "members",
+    "labels",
+    "profile",
+    "shape"
+  ],
+  "known_actions": [
+    "SetNumber",
+    "SetFlag",
+    "SetText",
+    "SwapPair",
+    "AddMembers",
+    "MergeLabels",
+    "InvertProfile",
+    "RotateShape"
+  ],
+  "broken_definition": "init ignores its nondet pick: number always starts at 0. Everything else is correct.",
+  "traces": [
+    {
+      "file": "values_0.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 25
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 0,
+        "step_index": 0,
+        "action": "init",
+        "field": "number",
+        "expected": {
+          "#bigint": "-9223372036854775809"
+        },
+        "actual": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "file": "values_1.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 25
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 1,
+        "step_index": 0,
+        "action": "init",
+        "field": "number",
+        "expected": {
+          "#bigint": "-9223372036854775809"
+        },
+        "actual": {
+          "#bigint": "0"
+        }
+      }
+    },
+    {
+      "file": "values_2.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 25
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 2,
+        "step_index": 0,
+        "action": "init",
+        "field": "number",
+        "expected": {
+          "#bigint": "18446744073709551617"
+        },
+        "actual": {
+          "#bigint": "0"
+        }
+      }
+    }
+  ]
+}

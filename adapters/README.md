@@ -12,3 +12,6 @@ Quint action + nondet picks into implementation calls), `project`
 (extract the implementation state into a comparable shape), and
 `expected` (read the specification state). No adapter reads ITF
 itself and no adapter invokes Quint.
+
+Every adapter must pass the conformance set. See
+`spec/conformance/README.md` for how to run it.

@@ -44,15 +44,15 @@ quint-connector/
       counter.qnt
       counter_0..9.itf.json
       expected.json
+      values/            # every value type, large integers, nondet in init
   core/                  # Layer 2: the Rust core (one core, not per language)
     src/domain/          # Functional Core: pure Rust, no I/O
     src/shell/           # Imperative Shell: Quint CLI, file reading
-    tests/               # domain tests (decoding, seed, fail-closed replay)
+    tests/               # domain tests, and the conformance set 1:1
   cli/                   # the `quint-connector` binary (thin; wires a driver)
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
-    tests/counter_mbt.rs # replays the conformance traces 1:1
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
 ```
