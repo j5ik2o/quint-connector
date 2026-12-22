@@ -15,7 +15,19 @@ internal static class CoreProcess
     public static async Task<CoreResult> Run(string program, IEnumerable<string> arguments, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        using var process = Start(program, arguments);
+        using var process = await EndOfThisProcess.Start(() => Start(program, arguments));
+        try
+        {
+            return await ReadToItsEnd(process, cancellation);
+        }
+        finally
+        {
+            EndOfThisProcess.Forget(process);
+        }
+    }
+
+    private static async Task<CoreResult> ReadToItsEnd(Process process, CancellationToken cancellation)
+    {
         using var reading = new CancellationTokenSource();
         var output = ReadToEnd(process.StandardOutput, reading.Token);
         var errors = ReadToEnd(process.StandardError, reading.Token);
@@ -130,4 +142,67 @@ internal static class CoreProcess
 
     [DllImport("libc")]
     private static extern int kill(int process, int signal);
+
+    /// <summary>
+    /// Stops the programs when this process ends before their replays. xUnit cancels a test only on Ctrl+C and on a
+    /// time limit.
+    /// </summary>
+    private static class EndOfThisProcess
+    {
+        private static readonly HashSet<Process> s_running = [];
+        private static Task s_end = Task.CompletedTask;
+
+        // .NET leaves a signal alone that the process was started to ignore, for example with `nohup`.
+        private static readonly PosixSignalRegistration[] s_registrations =
+        [
+            PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => StopAll()),
+            PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => StopAll()),
+        ];
+
+        static EndOfThisProcess() => AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAll();
+
+        /// <summary>
+        /// Starts a program that the end stops. A replay can come here after the end began. It then waits, so that
+        /// it goes on only if the code under test handled the signal and this process lives.
+        /// </summary>
+        public static async Task<Process> Start(Func<Process> start)
+        {
+            while (true)
+            {
+                Task end;
+                lock (s_running)
+                {
+                    end = s_end;
+                    if (end.IsCompleted)
+                    {
+                        var process = start();
+                        s_running.Add(process);
+                        return process;
+                    }
+                }
+
+                await end;
+            }
+        }
+
+        public static void Forget(Process process)
+        {
+            lock (s_running)
+            {
+                s_running.Remove(process);
+            }
+        }
+
+        private static void StopAll()
+        {
+            lock (s_running)
+            {
+                s_end = Task.Delay(s_grace);
+                foreach (var process in s_running)
+                {
+                    Stop(process);
+                }
+            }
+        }
+    }
 }
