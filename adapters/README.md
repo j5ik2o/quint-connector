@@ -7,6 +7,9 @@ Thin per-language adapters for quint-connector.
 | Java | [`java/`](java/README.md) |
 | C# | [`csharp/`](csharp/README.md) |
 
+To start, copy a sample: [`examples/csharp/`](../examples/csharp/README.md)
+for C#. The [inventory guide](../examples/inventory/README.md) explains it.
+
 Phase 2 adds Java and C# adapters. Phase 3 adds C, Flutter, and
 TypeScript. The Rust core starts the driver as a child process, and the
 adapter answers its requests as defined in
