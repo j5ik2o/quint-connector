@@ -3,7 +3,7 @@
 import 'dart:io';
 
 import 'package:quint_connector/replay.dart';
-import 'package:quint_connector/src/replay/core_program.dart' show findCore;
+import 'package:quint_connector/src/replay/core_program.dart' show findCore, runCore;
 import 'package:quint_connector/src/replay/driver_command.dart' show findDart;
 import 'package:test/test.dart';
 
@@ -99,6 +99,12 @@ void main() {
       replayFiles(['${directory.path}/missing.itf.json'], driver: driver),
       throwsNotRun('missing.itf.json'),
     );
+  });
+
+  test('a replay ends with the core, without the wait for a process that is left', () async {
+    final time = Stopwatch()..start();
+    await expectLater(runCore(cli, ['replay-file']), throwsNotRun('--trace is required'));
+    expect(time.elapsed, lessThan(const Duration(seconds: 4)));
   });
 
   test('every path can contain spaces and quotes', () async {

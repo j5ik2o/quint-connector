@@ -78,9 +78,11 @@ Future<ReplayReport> runCore(String program, List<String> arguments) async {
         }
         errors.add(line);
       });
+  // Before the first wait, because a stream that has ended never completes this future.
+  final logEnd = log.asFuture<void>();
   final exitCode = await process.exitCode;
   final output = await report;
   // A process that the driver left running on purpose can hold standard error.
-  await log.asFuture<void>().timeout(const Duration(seconds: 5), onTimeout: log.cancel);
+  await logEnd.timeout(const Duration(seconds: 5), onTimeout: log.cancel);
   return readReport(exitCode, output, errors.join('\n'));
 }

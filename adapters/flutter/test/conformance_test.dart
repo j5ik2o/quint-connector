@@ -16,11 +16,24 @@ void main() {
     ('values', '$conformance/values', 3),
   ]) {
     group(name, () {
-      final expected = File('$directory/expected.json').readAsStringSync();
-      final records =
-          ((jsonDecode(expected) as Map<String, dynamic>)['traces'] as List)
-              .cast<Map<String, dynamic>>();
+      final expected =
+          jsonDecode(File('$directory/expected.json').readAsStringSync()) as Map<String, dynamic>;
+      final records = (expected['traces'] as List).cast<Map<String, dynamic>>();
       final driver = 'test/drivers/${name}_driver.dart';
+
+      test('the driver declares the scope and the actions of the suite', () async {
+        final dart = DriverCommand.dart(driver);
+        final process = await Process.start(dart.program, dart.arguments);
+        process.stdin.writeln('{"op": "hello", "protocol_version": 1}\n{"op": "shutdown"}');
+        final replies = await process.stdout.transform(utf8.decoder).join();
+        expect(jsonDecode(replies.split('\n').first), {
+          'ok': true,
+          'protocol_version': 1,
+          'compare_fields': expected['compare_fields'],
+          'known_actions': expected['known_actions'],
+        });
+        expect(await process.exitCode, 0);
+      });
 
       test('the correct driver passes every trace in one run', () async {
         final report = await replayFiles([
