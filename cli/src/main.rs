@@ -197,7 +197,10 @@ fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool)
     eprintln!("quint-connector: the driver also failed to shut down: {cleanup}");
   }
   if as_json {
-    print_line(report::fail(&failure.error, seed));
+    match report::fail(&failure.error, seed) {
+      | Ok(report) => print_line(report),
+      | Err(e) => eprintln!("quint-connector: cannot write the report: {}", e.0),
+    }
   }
 }
 

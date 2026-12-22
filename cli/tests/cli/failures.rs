@@ -148,6 +148,31 @@ fn a_malformed_reply_fails_and_nothing_more_is_sent() {
 }
 
 #[test]
+fn a_damaged_variant_diverges_from_the_variant() {
+  let whole = json!({"tag": "Some", "value": true});
+  let damaged = [json!({"tag": "Some"}), json!({"tag": "Some", "value": true, "other": true})];
+  let pairs = damaged.iter().flat_map(|damaged| [(&whole, damaged), (damaged, &whole)]);
+  for (expected, actual) in pairs {
+    let scratch = Scratch::new();
+    let mut trace = counter_trace(1);
+    trace["states"][1]["count"] = expected.clone();
+    let trace = scratch.write("t.itf.json", &trace.to_string());
+    let reply = json!({"ok": true, "state": {"count": actual}}).to_string();
+    let output = replay_file(&scratch, &[&trace], &faulty("step:0:1", "reply", &reply), &["--seed", "0x51ab"]).finish();
+    let divergence = json!({
+      "kind": "Divergence",
+      "trace_index": 0,
+      "step_index": 1,
+      "action": "Increment",
+      "field": "count",
+      "expected": expected,
+      "actual": actual,
+    });
+    assert_eq!(failure_and_reason(&output).0, divergence);
+  }
+}
+
+#[test]
 fn an_early_end_fails_with_any_exit_code() {
   for (code, status) in [("0", ": 0)"), ("3", ": 3)")] {
     assert_fails("hello", "exit", code, &outside("DriverError"), status, false);
@@ -214,7 +239,7 @@ fn a_driver_that_does_not_start_fails() {
 #[test]
 fn an_unreadable_state_fails_before_the_driver_starts() {
   type Damage = fn(&mut Json);
-  let cases: [(&str, Damage, Json, &str); 4] = [
+  let cases: [(&str, Damage, Json, &str); 6] = [
     (
       "no picks",
       |state| {
@@ -233,6 +258,18 @@ fn an_unreadable_state_fails_before_the_driver_starts() {
     ),
     ("a number", |state| state["count"] = json!(1), at_step("UnreadableStep"), "count: JSON numbers"),
     ("a bad pick", |state| state["mbt::nondetPicks"]["amount"] = json!(null), at_step("UnreadableStep"), "amount"),
+    (
+      "a pick without a value",
+      |state| state["mbt::nondetPicks"]["amount"] = json!({"tag": "None"}),
+      at_step("UnreadableStep"),
+      "amount",
+    ),
+    (
+      "a pick with an extra key",
+      |state| state["mbt::nondetPicks"]["amount"]["other"] = json!(true),
+      at_step("UnreadableStep"),
+      "amount",
+    ),
   ];
   for (name, damage, expected, expected_reason) in cases {
     let scratch = Scratch::new();

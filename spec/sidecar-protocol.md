@@ -146,6 +146,9 @@ exit with a non-zero code. It does not answer a last line without `\n`.
   `{"#bigint": "<decimal>"}`, however small. `null` and JSON numbers are
   not values.
 - A name in `picks` or `state` can be `tag`. It cannot start with `#`.
+- A record with exactly the fields `tag` (a string) and `value` has the same
+  JSON as a variant (`spec/itf.md` §3.7). A driver whose state holds such a
+  record replies with an error.
 - To encode an integer, write an optional `-` and decimal digits, with no
   leading zeros, and write zero as `0`. Write each element of a set and each key of a map once.
 - `picks` holds the nondet picks of the state, as they are in the trace. A

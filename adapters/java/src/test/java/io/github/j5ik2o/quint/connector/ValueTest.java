@@ -2,6 +2,7 @@
 package io.github.j5ik2o.quint.connector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -10,6 +11,7 @@ import io.github.j5ik2o.quint.connector.internal.ValueCodec;
 import io.github.j5ik2o.quint.connector.internal.ValueText;
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -59,7 +61,16 @@ class ValueTest {
         new Encoded(Value.record(Map.of("value", Value.of(true))), "{\"value\": true}"),
         new Encoded(Value.none(), "{\"tag\": \"None\", \"value\": {\"#tup\": []}}"),
         new Encoded(
-            Value.some(Value.of(3)), "{\"tag\": \"Some\", \"value\": {\"#bigint\": \"3\"}}"));
+            Value.some(Value.of(3)), "{\"tag\": \"Some\", \"value\": {\"#bigint\": \"3\"}}"),
+        new Encoded(Value.record(Map.of("tag", Value.of("a"))), "{\"tag\": \"a\"}"),
+        new Encoded(
+            Value.record(
+                ordered(Map.entry("tag", Value.of("a")), Map.entry("other", Value.of(1)))),
+            "{\"tag\": \"a\", \"other\": {\"#bigint\": \"1\"}}"),
+        new Encoded(
+            Value.record(
+                ordered(Map.entry("tag", Value.of(true)), Map.entry("value", Value.of(true)))),
+            "{\"tag\": true, \"value\": true}"));
   }
 
   @ParameterizedTest
@@ -98,9 +109,8 @@ class ValueTest {
         "{\"#map\": [[\"a\"]]}",
         "{\"#map\": [[\"a\", true, true]]}",
         "{\"#map\": [[\"a\", true], [\"a\", true]]}",
-        "{\"tag\": \"Some\"}",
-        "{\"tag\": true, \"value\": true}",
-        "{\"tag\": \"Some\", \"value\": true, \"other\": true}",
+        "{\"tag\": \"Some\", \"#b\": true}",
+        "{\"tag\": \"Some\", \"value\": null}",
       })
   void rejectsWhatIsNotAValue(String json) {
     assertThrows(InvalidValueException.class, () -> decode(json));
@@ -178,10 +188,52 @@ class ValueTest {
   void rejectsValuesThatCannotBeWritten() {
     assertThrows(InvalidValueException.class, () -> Value.of(3).asString());
     assertThrows(InvalidValueException.class, () -> Value.record(Map.of()).field("a"));
-    assertThrows(
-        InvalidValueException.class, () -> Value.record(Map.of("tag", Value.of(true))));
     assertThrows(InvalidValueException.class, () -> Value.record(Map.of("#a", Value.of(true))));
     assertThrows(NullPointerException.class, () -> new Value.TupleValue(Arrays.asList((Value) null)));
+  }
+
+  @Test
+  void rejectsARecordThatLooksLikeAVariant() {
+    Map<String, Value> fields = Map.of("tag", Value.of("a"), "value", Value.of(true));
+    Value ambiguous = Value.record(fields);
+    for (Value value :
+        List.of(
+            ambiguous,
+            Value.tuple(ambiguous),
+            Value.list(List.of(ambiguous)),
+            Value.set(Set.of(ambiguous)),
+            Value.map(Map.of(ambiguous, Value.of(true))),
+            Value.map(Map.of(Value.of(true), ambiguous)),
+            Value.some(ambiguous),
+            Value.record(Map.of("a", ambiguous)))) {
+      assertThrows(InvalidValueException.class, () -> ValueCodec.toJson(value));
+    }
+    // Two variables can have these names, because a state is never a variant.
+    assertEquals(fields, ValueCodec.namedValues(ValueCodec.toJson(fields)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"tag\": \"Some\"}",
+        "{\"value\": true}",
+        "{\"tag\": \"Some\", \"value\": true, \"other\": true}",
+      })
+  void aDamagedVariantIsARecordAndDiffersFromTheVariant(String json) {
+    Value damaged = decode(json);
+    assertInstanceOf(Value.RecordValue.class, damaged);
+    assertNotEquals(Value.some(Value.of(true)), damaged);
+    assertThrows(
+        InvalidValueException.class, () -> Picks.fromJson(Json.parse("{\"p\": " + json + "}")));
+  }
+
+  @SafeVarargs
+  private static Map<String, Value> ordered(Map.Entry<String, Value>... fields) {
+    Map<String, Value> ordered = new LinkedHashMap<>();
+    for (Map.Entry<String, Value> field : fields) {
+      ordered.put(field.getKey(), field.getValue());
+    }
+    return ordered;
   }
 
   private static Value decode(String json) {

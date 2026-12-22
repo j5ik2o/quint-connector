@@ -20,5 +20,6 @@ mod conformance;
 mod failures;
 mod processes;
 mod quint;
+mod requests;
 mod support;
 mod usage;

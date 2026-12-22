@@ -51,5 +51,5 @@ fn main() -> ExitCode {
     .into_iter()
     .collect(),
   };
-  serve::serve(driver, &config)
+  serve::serve(driver, config)
 }

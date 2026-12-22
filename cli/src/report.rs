@@ -1,6 +1,6 @@
 //! The report of a run (`spec/sidecar-protocol.md` §5.2).
 
-use quint_connector_core::domain::itf::encode_value;
+use quint_connector_core::domain::itf::{encode_value, ItfError};
 use quint_connector_core::{MissingFrom, Position, ReplayError, ReplayOutcome};
 use serde_json::{json, Map, Value as Json};
 
@@ -10,8 +10,8 @@ pub fn pass(outcomes: &[ReplayOutcome], seed: Option<&str>) -> Json {
   with_seed(json!({"outcome": "pass", "traces": traces}), seed)
 }
 
-pub fn fail(error: &ReplayError, seed: Option<&str>) -> Json {
-  with_seed(json!({"outcome": "fail", "failure": failure(error)}), seed)
+pub fn fail(error: &ReplayError, seed: Option<&str>) -> Result<Json, ItfError> {
+  Ok(with_seed(json!({"outcome": "fail", "failure": failure(error)?}), seed))
 }
 
 fn with_seed(mut report: Json, seed: Option<&str>) -> Json {
@@ -23,8 +23,8 @@ fn with_seed(mut report: Json, seed: Option<&str>) -> Json {
 
 /// The fields of `spec/replay-protocol.md` §4. A field that does not apply
 /// is absent.
-fn failure(error: &ReplayError) -> Json {
-  match error {
+fn failure(error: &ReplayError) -> Result<Json, ItfError> {
+  Ok(match error {
     | ReplayError::EmptyTrace { trace_index } => json!({"kind": "EmptyTrace", "trace_index": trace_index}),
     | ReplayError::InvalidConfig(reason) => json!({"kind": "InvalidConfig", "reason": reason}),
     | ReplayError::UnreadableStep { trace_index, step_index, action, reason } => {
@@ -71,8 +71,8 @@ fn failure(error: &ReplayError) -> Json {
       "step_index": d.step_index,
       "action": d.action,
       "field": d.field,
-      "expected": encode_value(&d.expected),
-      "actual": encode_value(&d.actual),
+      "expected": encode_value(&d.expected)?,
+      "actual": encode_value(&d.actual)?,
     }),
-  }
+  })
 }
