@@ -34,6 +34,7 @@ use quint_connector_core::shell::{
   find_trace_files, kill_processes_on_signal, new_traces, read_traces, seed_of_new_run, ReadTracesError,
 };
 use quint_connector_core::{ItfTrace, ReplayOutcome};
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::io::Write;
 use std::path::PathBuf;
@@ -200,7 +201,13 @@ fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool)
 }
 
 fn main() -> ExitCode {
-  let argv: Vec<String> = std::env::args().skip(1).collect();
+  let argv: Vec<String> = match std::env::args_os().skip(1).map(OsString::into_string).collect() {
+    | Ok(argv) => argv,
+    | Err(argument) => {
+      print_message(format_args!("quint-connector: the argument {argument:?} is not valid Unicode"));
+      return ExitCode::from(2);
+    },
+  };
   if argv == ["--version"] {
     print_line(version());
     return ExitCode::SUCCESS;
