@@ -168,15 +168,11 @@ installs no signal handler, so your own code reacts to signals as before.
 | SIGTERM or SIGINT to `dart test` | `dart test` waits for the current test, at most until its time limit. A second signal stops the replay at once. | |
 | Something kills the test process | The replay stops | The program goes on |
 | Something kills only the `flutter` tool | The replay goes on until its test ends, at most until the time limit of the test | Not tested |
-| The terminal closes (SIGHUP to all its processes) | The program ends, but Quint and the driver can go on | |
+| The terminal closes (SIGHUP to all its processes) | The replay stops | |
 
-What goes on has these limits:
-
-- A program that goes on stops the driver at `initTimeout` or `stepTimeout`, and it
-  ends after the last trace. Quint has no time limit, so it goes on until it has
-  generated the traces.
-- After the terminal closes, a driver ends when its current `init` or `step` returns.
-  A driver that hangs goes on until you stop it.
+A program that goes on stops the driver at `initTimeout` or `stepTimeout`, and it
+ends after the last trace. Quint has no time limit, so it goes on until it has
+generated the traces.
 
 What the driver writes to standard error appears in the output of the test.
 

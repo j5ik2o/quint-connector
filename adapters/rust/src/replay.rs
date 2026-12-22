@@ -75,8 +75,9 @@ impl<D: Driver> QuintReplay<D> {
   /// sets the seed. Otherwise it is a new one in every run. A failure always
   /// names it.
   ///
-  /// On Unix, the first call installs a handler for SIGINT and SIGTERM, which
-  /// kills Quint and then ends the test process as the signal asks.
+  /// On Unix, the first call installs a handler for SIGHUP, SIGINT, and
+  /// SIGTERM. It kills Quint, removes the generated traces, and then ends the
+  /// test process as the signal asks. An ignored SIGHUP stays ignored.
   ///
   /// # Errors
   ///
