@@ -5,12 +5,13 @@ Thin per-language adapters for quint-connector.
 | Language | Directory |
 | -------- | --------- |
 | Java | [`java/`](java/README.md), with a JUnit 5 helper |
-| C# | [`csharp/`](csharp/README.md) |
+| C# | [`csharp/`](csharp/README.md), with an xUnit helper |
 | C | [`c/`](c/README.md), with a CTest helper |
 
 To start, install the `quint-connector` program, write a driver, and
-replay your traces from a test. The quick start in the
-[Java README](java/README.md#quick-start) shows each step, and the
+replay your traces from a test. The quick start for
+[Java](java/README.md#quick-start) or [C#](csharp/README.md#quick-start)
+shows each step, and the
 [inventory sample](../examples/inventory/README.md) has projects to copy.
 
 Phase 3 also adds Flutter and TypeScript. The Rust core starts the driver as a child process, and the

@@ -32,11 +32,12 @@ inventory_result inventory_reserve(inventory *self, const char *id, product prod
   if (quantity > self->available[product]) {
     return INVENTORY_INSUFFICIENT_STOCK;
   }
-  if (self->reservation_count == INVENTORY_MAX_RESERVATIONS || strlen(id) > INVENTORY_MAX_ID) {
+  size_t id_length = strlen(id);
+  if (self->reservation_count == INVENTORY_MAX_RESERVATIONS || id_length > INVENTORY_MAX_ID) {
     return INVENTORY_LIMIT_EXCEEDED;
   }
   reservation *added = &self->reservations[self->reservation_count++];
-  strcpy(added->id, id);
+  memcpy(added->id, id, id_length + 1);
   added->product = product;
   added->quantity = quantity;
   added->status = RESERVATION_OPEN;

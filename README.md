@@ -55,12 +55,14 @@ quint-connector/
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
     java/                # Java library for drivers, and a JUnit 5 helper
+    csharp/              # C# library for drivers, and an xUnit helper
     c/                   # C library for drivers, and a CTest helper
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
   examples/java/         # the inventory sample in Java
+  examples/csharp/       # the inventory sample in C#
   examples/c/            # the inventory sample in C
 ```
 
@@ -116,6 +118,7 @@ a driver, and reading a failure. Copy the implementation in your language:
 
 - [Rust](examples/rust/README.md)
 - [Java](examples/java/README.md), with JUnit 5
+- [C#](examples/csharp/README.md), with xUnit
 - [C](examples/c/README.md), with CTest
 
 ## Usage
