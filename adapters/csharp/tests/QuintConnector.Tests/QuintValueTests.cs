@@ -79,6 +79,8 @@ public class QuintValueTests
     [InlineData("\0\u0001\u007f", @"\0\u{1}\u{7f}")]
     [InlineData("\u00a0\u200b\u2028\ue000", @"\u{a0}\u{200b}\u{2028}\u{e000}")]
     [InlineData("\udb40\udc01", @"\u{e0001}")]
+    [InlineData("\u00e9 e\u0301", "\u00e9 e\\u{301}")]
+    [InlineData("\u2764\ufe0f a\u20dd \u3164", "\u2764\\u{fe0f} a\\u{20dd} \\u{3164}")]
     public void Text_of_a_string_shows_invisible_characters(string value, string expected) =>
         Assert.Equal($"\"{expected}\"", new QuintString(value).ToString());
 

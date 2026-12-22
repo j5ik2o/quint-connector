@@ -203,7 +203,7 @@ func quote(text string) string {
 		case 0:
 			out.WriteString(`\0`)
 		default:
-			if unicode.IsPrint(r) {
+			if isVisible(r) {
 				out.WriteRune(r)
 			} else {
 				fmt.Fprintf(&out, `\u{%x}`, r)
@@ -212,4 +212,14 @@ func quote(text string) string {
 	}
 	out.WriteByte('"')
 	return out.String()
+}
+
+// isVisible is false for an invisible character and for a mark that joins the character before it. Two texts that
+// differ only in such a character must not look the same.
+func isVisible(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\uffa0': // Hangul letters without a shape
+		return false
+	}
+	return unicode.IsPrint(r) && !unicode.In(r, unicode.Mn, unicode.Me, unicode.Other_Grapheme_Extend)
 }

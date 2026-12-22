@@ -2,11 +2,15 @@
 package io.github.j5ik2o.quint.connector.internal;
 
 import io.github.j5ik2o.quint.connector.Value;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** Writes a value for people, in the form that the core uses in its messages. */
 public final class ValueText {
+  /** Letters without a shape. */
+  private static final Set<Integer> HANGUL_FILLERS = Set.of(0x115f, 0x1160, 0x3164, 0xffa0);
+
   private ValueText() {}
 
   public static String of(Value value) {
@@ -71,13 +75,21 @@ public final class ValueText {
     return out.append('"').toString();
   }
 
-  /** Two texts that differ only in an invisible character must not look the same. */
+  /**
+   * Two texts that differ only in an invisible character, or in a mark that joins the character
+   * before it, must not look the same.
+   */
   private static boolean isVisible(int c) {
+    if (HANGUL_FILLERS.contains(c)) {
+      return false;
+    }
     return c == ' '
         || switch (Character.getType(c)) {
           case Character.CONTROL,
+                  Character.ENCLOSING_MARK,
                   Character.FORMAT,
                   Character.LINE_SEPARATOR,
+                  Character.NON_SPACING_MARK,
                   Character.PARAGRAPH_SEPARATOR,
                   Character.PRIVATE_USE,
                   Character.SPACE_SEPARATOR,

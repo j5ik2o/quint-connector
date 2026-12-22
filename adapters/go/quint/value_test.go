@@ -206,3 +206,11 @@ func TestTheTextIsThatOfTheProgram(t *testing.T) {
 		t.Errorf("got %s, want %s", got, want)
 	}
 }
+
+func TestTheTextShowsWhatJoinsTheCharacterBeforeIt(t *testing.T) {
+	value := String("\u00e9 e\u0301 \u2764\ufe0f a\u20dd \u0bc6\u0bbe \u3164")
+	want := "\"\u00e9 e\\u{301} \u2764\\u{fe0f} a\\u{20dd} \u0bc6\\u{bbe} \\u{3164}\""
+	if got := value.String(); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}

@@ -46,13 +46,21 @@ internal static class ValueText
         return quoted.Append('"').ToString();
     }
 
-    /// <summary>Two texts that differ only in an invisible character must not look the same.</summary>
-    private static bool IsVisible(Rune c) => c.Value == ' ' || Rune.GetUnicodeCategory(c) is not (
+    /// <summary>
+    /// Two texts that differ only in an invisible character, or in a mark that joins the character before it,
+    /// must not look the same.
+    /// </summary>
+    private static bool IsVisible(Rune c) => c.Value == ' ' || !IsHangulFiller(c) && Rune.GetUnicodeCategory(c) is not (
         UnicodeCategory.Control
+        or UnicodeCategory.EnclosingMark
         or UnicodeCategory.Format
         or UnicodeCategory.LineSeparator
+        or UnicodeCategory.NonSpacingMark
         or UnicodeCategory.ParagraphSeparator
         or UnicodeCategory.PrivateUse
         or UnicodeCategory.SpaceSeparator
         or UnicodeCategory.OtherNotAssigned);
+
+    /// <summary>A letter without a shape.</summary>
+    private static bool IsHangulFiller(Rune c) => c.Value is 0x115F or 0x1160 or 0x3164 or 0xFFA0;
 }

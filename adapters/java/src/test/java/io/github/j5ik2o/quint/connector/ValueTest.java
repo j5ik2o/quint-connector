@@ -124,6 +124,14 @@ class ValueTest {
   }
 
   @Test
+  void theTextOfAStringShowsWhatJoinsTheCharacterBeforeIt() {
+    assertEquals("\"\u00e9 e\\u{301}\"", ValueText.of(Value.of("\u00e9 e\u0301")));
+    assertEquals(
+        "\"\u2764\\u{fe0f} a\\u{20dd} \\u{3164}\"",
+        ValueText.of(Value.of("\u2764\ufe0f a\u20dd \u3164")));
+  }
+
+  @Test
   void aListAndATupleWithEqualElementsDiffer() {
     Value list = decode("[true]");
     Value tuple = decode("{\"#tup\": [true]}");
