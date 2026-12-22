@@ -14,7 +14,7 @@ sealed interface Request {
   Pattern POSITION = Pattern.compile("0|[1-9][0-9]{0,17}");
   Pattern JSON_INTEGER = Pattern.compile("-?[0-9]+");
 
-  record Hello() implements Request {}
+  record Hello(boolean isSameVersion) implements Request {}
 
   record Init(long traceIndex, Picks picks) implements Request {}
 
@@ -64,10 +64,11 @@ sealed interface Request {
         || !JSON_INTEGER.matcher(version.text()).matches()) {
       throw new InvalidValueException("protocol_version must be an integer");
     }
-    if (version.text().equals(Integer.toString(PROTOCOL_VERSION))) {
+    boolean isSameVersion = version.text().equals(Integer.toString(PROTOCOL_VERSION));
+    if (isSameVersion) {
       message.requireKeys(Set.of("op", "protocol_version"));
     }
-    return new Hello();
+    return new Hello(isSameVersion);
   }
 
   private static String string(Json.Obj message, String key) {

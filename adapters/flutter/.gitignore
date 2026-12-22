@@ -1,0 +1,3 @@
+.dart_tool/
+# A library supports every version that its constraints allow.
+pubspec.lock
