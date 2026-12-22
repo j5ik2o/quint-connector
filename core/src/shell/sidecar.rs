@@ -9,7 +9,6 @@ mod message;
 mod process;
 
 pub use command::DriverCommand;
-pub use process::kill_drivers_on_signal;
 
 use crate::domain::{
   itf::ItfTrace,
