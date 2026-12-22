@@ -16,6 +16,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -138,8 +139,17 @@ class QuintReplayTest {
     Path temporary = Path.of(System.getProperty("java.io.tmpdir"));
     try (DirectoryStream<Path> files = Files.newDirectoryStream(temporary, "quint-connector-*.args")) {
       for (Path file : files) {
-        assertFalse(Files.readString(file, StandardCharsets.ISO_8859_1).contains(mark), file.toString());
+        assertFalse(contains(file, mark), file.toString());
       }
+    }
+  }
+
+  private static boolean contains(Path file, String text) throws IOException {
+    try {
+      return Files.readString(file, StandardCharsets.ISO_8859_1).contains(text);
+    } catch (NoSuchFileException e) {
+      // A test that runs at the same time deleted its file.
+      return false;
     }
   }
 
