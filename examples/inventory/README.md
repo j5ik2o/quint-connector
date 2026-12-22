@@ -10,6 +10,7 @@ language has its own sample that uses them:
 | Language | Sample |
 | -------- | ------ |
 | Rust | [`examples/rust`](../rust/README.md) |
+| C# | [`examples/csharp`](../csharp/README.md) |
 
 ## The idea
 

@@ -1,0 +1,16 @@
+<Project>
+  <!-- Change these two paths when you copy this directory. The README explains them. -->
+  <PropertyGroup>
+    <QuintConnectorSource>$(MSBuildThisFileDirectory)../../adapters/csharp/src</QuintConnectorSource>
+    <SpecificationDirectory>$(MSBuildThisFileDirectory)../inventory</SpecificationDirectory>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+</Project>
