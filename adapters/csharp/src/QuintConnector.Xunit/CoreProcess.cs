@@ -12,13 +12,15 @@ internal static class CoreProcess
 {
     private static readonly TimeSpan s_grace = TimeSpan.FromSeconds(2);
 
-    public static async Task<CoreResult> Run(string program, IEnumerable<string> arguments, CancellationToken cancellation)
+    /// <summary>Runs the program to its end. <c>log</c> gets the text of standard error as soon as it comes.</summary>
+    public static async Task<CoreResult> Run(
+        string program, IEnumerable<string> arguments, CancellationToken cancellation, Action<string>? log = null)
     {
         cancellation.ThrowIfCancellationRequested();
         using var process = await EndOfThisProcess.Start(() => Start(program, arguments));
         try
         {
-            return await ReadToItsEnd(process, cancellation);
+            return await ReadToItsEnd(process, cancellation, log);
         }
         finally
         {
@@ -26,11 +28,12 @@ internal static class CoreProcess
         }
     }
 
-    private static async Task<CoreResult> ReadToItsEnd(Process process, CancellationToken cancellation)
+    private static async Task<CoreResult> ReadToItsEnd(
+        Process process, CancellationToken cancellation, Action<string>? log)
     {
         using var reading = new CancellationTokenSource();
-        var output = ReadToEnd(process.StandardOutput, reading.Token);
-        var errors = ReadToEnd(process.StandardError, reading.Token);
+        var output = ReadToEnd(process.StandardOutput, null, reading.Token);
+        var errors = ReadToEnd(process.StandardError, log, reading.Token);
 
         // The callback runs inside Cancel(), so the processes end even if the test runner ends right after it.
         using (cancellation.Register(() => Stop(process)))
@@ -78,7 +81,7 @@ internal static class CoreProcess
         }
     }
 
-    private static async Task<string> ReadToEnd(StreamReader reader, CancellationToken cancellation)
+    private static async Task<string> ReadToEnd(StreamReader reader, Action<string>? log, CancellationToken cancellation)
     {
         var text = new StringBuilder();
         var buffer = new char[4096];
@@ -87,6 +90,7 @@ internal static class CoreProcess
             while (await reader.ReadAsync(buffer, cancellation) is > 0 and var count)
             {
                 text.Append(buffer, 0, count);
+                log?.Invoke(new string(buffer, 0, count));
             }
         }
         catch (OperationCanceledException)

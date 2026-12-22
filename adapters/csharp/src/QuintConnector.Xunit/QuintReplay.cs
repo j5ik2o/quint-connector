@@ -65,14 +65,20 @@ public static class QuintReplay
         ];
         var test = TestContext.Current;
         await CoreVersion.Require(program, test.CancellationToken);
-        var result = await CoreProcess.Run(program.Path, command, test.CancellationToken);
-        if (!string.IsNullOrWhiteSpace(result.Errors))
-        {
-            // This includes the log of the driver, because the driver inherits the standard error of the core.
-            test.TestOutputHelper?.WriteLine(result.Errors);
-        }
+        // The driver inherits the standard error of the core, so this includes its log.
+        return ReportReader.Read(await CoreProcess.Run(program.Path, command, test.CancellationToken, Show));
 
-        return ReportReader.Read(result);
+        void Show(string log)
+        {
+            try
+            {
+                test.TestOutputHelper?.Write(log);
+            }
+            catch (InvalidOperationException)
+            {
+                // The test has ended without its replay.
+            }
+        }
     }
 
     private static string Existing(string path, string what)
