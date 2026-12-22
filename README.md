@@ -1,5 +1,6 @@
 # quint-connector
 
+
 A multilingual model-based testing (MBT) replay core: replay Quint
 ITF traces against an implementation, one step at a time, comparing
 observable state after every step.
@@ -136,4 +137,4 @@ A replay fails, never silently succeeds, when:
 
 ## License
 
-Apache-2.0.
+Apache-2.0 OR MIT. See `LICENSE-APACHE` and `LICENSE-MIT`.
