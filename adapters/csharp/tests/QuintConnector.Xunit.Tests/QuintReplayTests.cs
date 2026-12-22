@@ -88,7 +88,7 @@ public class QuintReplayTests
         var file = directory.File("ids");
         using var cancellation = new CancellationTokenSource();
         var replay = CoreProcess.Run(
-            CoreLocator.Find(null, Environment.GetEnvironmentVariable),
+            CoreLocator.Find(null, Environment.GetEnvironmentVariable, AppContext.BaseDirectory).Path,
             [
                 "replay-file", "--trace", Path.Combine(AppContext.BaseDirectory, Trace),
                 "--driver-cmd", DriverCommand.For<CounterDriver>("hanging", file).ToString(), "--json",
@@ -130,7 +130,7 @@ public class QuintReplayTests
 
         using var cancellation = new CancellationTokenSource();
         var run = CoreProcess.Run(
-            CoreLocator.Find(null, Environment.GetEnvironmentVariable),
+            CoreLocator.Find(null, Environment.GetEnvironmentVariable, AppContext.BaseDirectory).Path,
             ["run", "--quint", quint, "--spec", "s.qnt", "--main", "m", "--driver-cmd", "none", "--json"],
             cancellation.Token);
         await WaitUntil(() => File.Exists(file));

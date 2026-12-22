@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="QuintConnector.Xunit" Version="$(QUINT_CONNECTOR_VERSION)" />
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <ProjectReference Include="../Driver/Driver.csproj" />
+    <None Include="traces/*.itf.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

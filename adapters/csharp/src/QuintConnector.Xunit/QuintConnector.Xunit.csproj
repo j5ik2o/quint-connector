@@ -2,10 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>true</IsPackable>
-    <Version>0.1.0</Version>
     <Description>Replay Quint traces against a .NET implementation from an xUnit v3 test.</Description>
-    <PackageLicenseExpression>Apache-2.0 OR MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/j5ik2o/quint-connector</RepositoryUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
@@ -13,6 +10,8 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../QuintConnector/QuintConnector.csproj" />
+    <!-- The program, for CoreLocator. -->
+    <ProjectReference Include="../QuintConnector.Cli/QuintConnector.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="QuintConnector.Xunit.Tests" />

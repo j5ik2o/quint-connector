@@ -5,6 +5,8 @@ plugins {
   `maven-publish`
 }
 
+description = "Write a driver that quint-connector replays Quint traces against."
+
 allprojects {
   group = "io.github.j5ik2o"
   version = "0.1.0"
@@ -28,12 +30,46 @@ allprojects {
 
   extensions.configure<JavaPluginExtension> {
     withSourcesJar()
+    withJavadocJar()
   }
 
   extensions.configure<PublishingExtension> {
+    // Only a directory. RELEASING.md describes how its content gets to Maven Central.
+    repositories.maven(rootProject.layout.buildDirectory.dir("repository")) { name = "directory" }
     publications.create<MavenPublication>("maven") {
       from(components["java"])
+      pom {
+        name = project.name
+        description = provider { project.description }
+        url = "https://github.com/j5ik2o/quint-connector"
+        licenses {
+          license {
+            name = "Apache-2.0"
+            url = "https://www.apache.org/licenses/LICENSE-2.0.txt"
+          }
+          license {
+            name = "MIT"
+            url = "https://opensource.org/license/mit"
+          }
+        }
+        developers {
+          developer {
+            id = "j5ik2o"
+            name = "Junichi Kato"
+            url = "https://github.com/j5ik2o"
+          }
+        }
+        scm {
+          connection = "scm:git:https://github.com/j5ik2o/quint-connector.git"
+          developerConnection = "scm:git:ssh://git@github.com/j5ik2o/quint-connector.git"
+          url = "https://github.com/j5ik2o/quint-connector"
+        }
+      }
     }
+  }
+
+  tasks.withType<Jar>().configureEach {
+    from(rootProject.files("../../LICENSE-APACHE", "../../LICENSE-MIT")) { into("META-INF") }
   }
 
   tasks.withType<JavaCompile>().configureEach {

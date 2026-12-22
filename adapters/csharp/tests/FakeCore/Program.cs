@@ -1,6 +1,16 @@
+using System.Reflection;
+
 // Stands in for quint-connector and gives answers that the real one never gives. The driver command names the answer.
 const string pass = """{"outcome": "pass", "traces": [{"trace_index": 0, "steps_checked": 1}]}""";
 const string fail = """{"outcome": "fail", "failure": {"kind": "DriverError", "reason": "a reason"}}""";
+
+if (args is ["--version"])
+{
+    // All projects here have the version of the library.
+    var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!;
+    Console.WriteLine($"quint-connector {version.InformationalVersion.Split('+')[0]} (Quint 0.0.0)");
+    return 0;
+}
 
 var (output, exitCode) = args[Array.IndexOf(args, "--driver-cmd") + 1].Trim('"') switch
 {

@@ -261,6 +261,7 @@ quint-connector run --spec <path> --main <module> [--seed <0x...>]
 quint-connector replay-file --trace <file or directory> [--trace ...]
     [--seed <0x...>] --driver-cmd <command> [options]
 options: --init-timeout-ms <n>  --step-timeout-ms <n>  --restart-per-trace  --json
+quint-connector --version
 ```
 
 The core splits `<command>` into a program and its arguments with these
@@ -284,6 +285,20 @@ extension, for example `gradlew.bat`. Windows runs batch files with
 `cmd.exe`, so the core must escape their arguments for `cmd.exe`, and it must
 not start the driver if it cannot. The driver inherits the working
 directory and the environment of the core.
+
+### 7.1 Version
+
+`quint-connector --version` writes one line to stdout and exits with code 0:
+
+```text
+quint-connector <version> (Quint <version>)
+```
+
+The first version is that of the program, and the second one is the pinned
+Quint version. The core, the program, and all adapters are released together
+with one version. A test helper that starts the program should ask for the
+version first, and accept only its own version. Any other output, also a usage
+error, comes from a program that the helper does not know.
 
 ## 8. Examples
 

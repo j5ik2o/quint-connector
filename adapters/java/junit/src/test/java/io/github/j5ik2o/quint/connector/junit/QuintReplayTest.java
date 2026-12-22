@@ -9,11 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.j5ik2o.quint.connector.conformance.CounterDriver;
 import java.io.File;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -122,28 +125,94 @@ class QuintReplayTest {
   @Test
   void aMissingProgramSaysHowToGetIt() throws IOException {
     Path missing = directory.resolve("missing");
-    assertStopsWith("cargo install", () -> Executable.find(Optional.empty(), Map.of("PATH", "")::get));
+    assertStopsWith("cargo install", () -> find(Optional.empty(), Map.of("PATH", ""), Optional.empty()));
     assertStopsWith(
         "QUINT_CONNECTOR_CLI names " + missing,
-        () -> Executable.find(Optional.empty(), Map.of("QUINT_CONNECTOR_CLI", missing.toString())::get));
+        () -> find(Optional.empty(), Map.of("QUINT_CONNECTOR_CLI", missing.toString()), Optional.of(missing)));
     assertStopsWith(
         "QuintReplay.executable names " + missing,
         () -> QuintReplay.withDriver(CounterDriver.class).executable(missing).replayFiles(TRACE));
   }
 
   @Test
-  void theSettingComesBeforeTheVariableAndTheVariableBeforePath() throws IOException {
+  void theSettingComesFirstThenTheVariableThenThePackageThenPath() throws IOException {
     Path setting = program("setting");
     Path variable = program("variable");
+    Path packaged = program("packaged");
     Path onPath = program("path");
-    Map<String, String> environment =
-        Map.of(
-            "QUINT_CONNECTOR_CLI", variable.toString(),
-            "PATH", directory + File.pathSeparator + onPath.getParent());
-    assertEquals(setting, Executable.find(Optional.of(setting), environment::get));
-    assertEquals(variable, Executable.find(Optional.empty(), environment::get));
+    Map<String, String> path = Map.of("PATH", directory + File.pathSeparator + onPath.getParent());
+    Map<String, String> both = new HashMap<>(path);
+    both.put("QUINT_CONNECTOR_CLI", variable.toString());
+    assertEquals(setting, find(Optional.of(setting), both, Optional.of(packaged)));
+    assertEquals(variable, find(Optional.empty(), both, Optional.of(packaged)));
+    assertEquals(packaged, find(Optional.empty(), path, Optional.of(packaged)));
+    assertEquals(onPath, find(Optional.empty(), path, Optional.empty()));
+  }
+
+  private static Path find(Optional<Path> setting, Map<String, String> environment, Optional<Path> packaged) {
+    return Executable.find(setting, environment::get, () -> packaged).path();
+  }
+
+  @Test
+  void aPackagedProgramIsCopiedAndRuns() throws Exception {
+    Path connector = Path.of(System.getenv(Executable.VARIABLE));
+    Path resource =
+        directory.resolve(
+            "META-INF/quint-connector/" + PackagedProgram.PLATFORM + "/" + Executable.NAME);
+    Files.createDirectories(resource.getParent());
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {directory.toUri().toURL()}, null)) {
+      assertEquals(Optional.empty(), PackagedProgram.extract(loader));
+      Files.copy(connector, resource);
+      Path program = PackagedProgram.extract(loader).orElseThrow();
+      ReplayPass pass =
+          QuintReplay.withDriver(CounterDriver.class).executable(program).replayFiles(TRACE);
+      assertEquals(1, pass.traces().size());
+    }
+  }
+
+  @Test
+  void thePackageNamesThePlatforms() {
+    assertEquals("linux-x64", PackagedProgram.platform("Linux", "amd64"));
+    assertEquals("linux-arm64", PackagedProgram.platform("Linux", "aarch64"));
+    assertEquals("osx-x64", PackagedProgram.platform("Mac OS X", "x86_64"));
+    assertEquals("osx-arm64", PackagedProgram.platform("Mac OS X", "aarch64"));
+    assertEquals("win-x64", PackagedProgram.platform("Windows 11", "amd64"));
+  }
+
+  @Test
+  void aProgramOfAnotherVersionIsRejected() throws Exception {
+    Executable program =
+        new Executable(Path.of(System.getenv(Executable.VARIABLE)), Executable.Source.VARIABLE);
+    ProgramVersion.require(program);
+
+    CoreProcess.Output real = CoreProcess.run(List.of(program.path().toString(), "--version"));
+    AssertionFailedError error =
+        assertThrows(
+            AssertionFailedError.class, () -> ProgramVersion.require(program, real, "0.0.1"));
     assertEquals(
-        onPath, Executable.find(Optional.empty(), Map.of("PATH", environment.get("PATH"))::get));
+        program.path() + " has version " + ProgramVersion.LIBRARY
+            + ", but quint-connector-junit has version 0.0.1. Both must have the same version."
+            + " The program comes from the environment variable QUINT_CONNECTOR_CLI."
+            + " Unset it to use the packaged program, or name a program of version 0.0.1.",
+        error.getMessage());
+  }
+
+  @Test
+  void aProgramThatDoesNotReportItsVersionIsRejected() {
+    Executable program = new Executable(directory, Executable.Source.PATH);
+    String expected = "quint-connector " + ProgramVersion.LIBRARY + " (Quint 0.35.0)";
+    ProgramVersion.require(program, output(0, expected + "\r\n"), ProgramVersion.LIBRARY);
+    // The first one is what the program did before it had the option.
+    for (CoreProcess.Output output :
+        List.of(output(2, ""), output(0, ""), output(1, expected), output(0, expected + "\nmore"))) {
+      assertStopsWith(
+          "does not report a version",
+          () -> ProgramVersion.require(program, output, ProgramVersion.LIBRARY));
+    }
+  }
+
+  private static CoreProcess.Output output(int exitCode, String text) {
+    return new CoreProcess.Output(exitCode, text, new CoreProcess.ErrorLog());
   }
 
   private Path program(String name) throws IOException {

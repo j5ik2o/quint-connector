@@ -52,7 +52,7 @@ const REPLAY_FILE_OPTIONS: Options = Options { single: &[], repeated: &["trace"]
 
 fn usage() -> String {
   format!(
-    "quint-connector {} (Quint {PINNED_QUINT_VERSION})
+    "{}
 
 Usage:
 
@@ -63,6 +63,8 @@ Usage:
   quint-connector replay-file --trace <file or directory> [--trace ...] \\
     [--seed <0x...>] --driver-cmd <command> [options]
 
+  quint-connector --version
+
 run: generate traces with `quint run --mbt` (pinned Quint only) and replay them.
 replay-file: replay committed .itf.json files. Quint is never invoked.
 
@@ -72,8 +74,14 @@ Options:
   --step-timeout-ms <n>   limit for each step and for shutdown (default {DEFAULT_STEP_TIMEOUT_MS})
   --restart-per-trace     start a new driver process for each trace
   --json                  write the report to stdout as one JSON object",
-    env!("CARGO_PKG_VERSION")
+    version()
   )
+}
+
+/// Adapters read this line to reject a program that does not belong to them
+/// (`spec/sidecar-protocol.md` section 7.1).
+fn version() -> String {
+  format!("quint-connector {} (Quint {PINNED_QUINT_VERSION})", env!("CARGO_PKG_VERSION"))
 }
 
 /// Why the program ends without a pass.
@@ -210,6 +218,10 @@ fn seed_suffix(seed: Option<&str>) -> String {
 
 fn main() -> ExitCode {
   let argv: Vec<String> = std::env::args().skip(1).collect();
+  if argv == ["--version"] {
+    print_line(version());
+    return ExitCode::SUCCESS;
+  }
   let (command, options): (fn(&Args) -> _, _) = match argv.first().map(String::as_str) {
     | Some("run") => (run_command, &RUN_OPTIONS),
     | Some("replay-file") => (replay_file_command, &REPLAY_FILE_OPTIONS),

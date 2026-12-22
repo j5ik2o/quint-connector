@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
+description = "Replay Quint traces against a Java implementation from a JUnit test."
+
 dependencies {
   api(project(":"))
+  // The quint-connector program. QuintReplay looks for it on the class path.
+  runtimeOnly(project(":quint-connector-cli"))
   // The exception types that JUnit and IDEs understand. Nothing else of JUnit is needed.
   api("org.opentest4j:opentest4j:1.3.0")
   testImplementation(testFixtures(project(":")))
+}
+
+tasks.processResources {
+  val version = project.version.toString()
+  inputs.property("version", version)
+  filesMatching("**/version.properties") { expand("version" to version) }
 }
 
 val repository = layout.projectDirectory.dir("../../..")

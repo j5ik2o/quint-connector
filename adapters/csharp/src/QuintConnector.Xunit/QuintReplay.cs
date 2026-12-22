@@ -51,7 +51,7 @@ public static class QuintReplay
         string subcommand, IEnumerable<string> arguments, DriverCommand driver, ReplayOptions options)
     {
         ArgumentNullException.ThrowIfNull(driver);
-        var program = CoreLocator.Find(options.CliPath, Environment.GetEnvironmentVariable);
+        var program = CoreLocator.Find(options.CliPath, Environment.GetEnvironmentVariable, AppContext.BaseDirectory);
         string[] command =
         [
             subcommand,
@@ -64,7 +64,8 @@ public static class QuintReplay
             .. options.RestartPerTrace ? ["--restart-per-trace"] : Array.Empty<string>(),
         ];
         var test = TestContext.Current;
-        var result = await CoreProcess.Run(program, command, test.CancellationToken);
+        await CoreVersion.Require(program, test.CancellationToken);
+        var result = await CoreProcess.Run(program.Path, command, test.CancellationToken);
         if (!string.IsNullOrWhiteSpace(result.Errors))
         {
             // This includes the log of the driver, because the driver inherits the standard error of the core.

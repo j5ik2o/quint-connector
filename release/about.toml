@@ -1,0 +1,12 @@
+# The licenses that the packaged program can use. cargo-about stops on any other one.
+# The first match wins if a crate offers a choice.
+accepted = ["MIT", "Apache-2.0", "Unicode-3.0"]
+targets = [
+  "x86_64-unknown-linux-musl",
+  "aarch64-unknown-linux-musl",
+  "x86_64-apple-darwin",
+  "aarch64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+]
+ignore-dev-dependencies = true
+ignore-build-dependencies = true

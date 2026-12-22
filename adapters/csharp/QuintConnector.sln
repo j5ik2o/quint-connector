@@ -19,6 +19,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FakeCore", "tests\FakeCore\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuintConnector.Xunit.Tests", "tests\QuintConnector.Xunit.Tests\QuintConnector.Xunit.Tests.csproj", "{EEDC5A2D-D4C9-4FF0-B72E-2AA6A1705266}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuintConnector.Cli", "src\QuintConnector.Cli\QuintConnector.Cli.csproj", "{F537EA12-7E09-4AAB-959D-649B8BE7AE85}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -101,6 +103,18 @@ Global
 		{EEDC5A2D-D4C9-4FF0-B72E-2AA6A1705266}.Release|x64.Build.0 = Release|Any CPU
 		{EEDC5A2D-D4C9-4FF0-B72E-2AA6A1705266}.Release|x86.ActiveCfg = Release|Any CPU
 		{EEDC5A2D-D4C9-4FF0-B72E-2AA6A1705266}.Release|x86.Build.0 = Release|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Debug|x64.Build.0 = Debug|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Debug|x86.Build.0 = Debug|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Release|x64.ActiveCfg = Release|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Release|x64.Build.0 = Release|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Release|x86.ActiveCfg = Release|Any CPU
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -109,5 +123,6 @@ Global
 		{19DD6048-BE45-4A6C-833A-EEEF4A0079AC} = {68E7F79D-7023-40B3-950D-FAB4903A168A}
 		{75EE7A40-292C-4153-A430-A714A0782E56} = {7523432C-BD08-4699-894C-14C97DDC563B}
 		{3F2D06A7-90FD-4741-A4E3-193DA8882563} = {7523432C-BD08-4699-894C-14C97DDC563B}
+		{F537EA12-7E09-4AAB-959D-649B8BE7AE85} = {68E7F79D-7023-40B3-950D-FAB4903A168A}
 	EndGlobalSection
 EndGlobal
