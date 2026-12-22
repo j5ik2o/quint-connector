@@ -43,6 +43,25 @@ fn a_wrong_option_is_a_usage_error() {
 }
 
 #[test]
+fn an_integer_out_of_range_names_the_limit_that_it_breaks() {
+  let replay = ["replay-file", "--driver-cmd", "d", "--trace", "t"];
+  let run = ["run", "--driver-cmd", "d", "--spec", "s", "--main", "m"];
+  let cases: [(&[&str], &str, &str, &str); 7] = [
+    (&replay, "--init-timeout-ms", "18446744073709551616", "at most 18446744073709551615"),
+    (&replay, "--step-timeout-ms", "99999999999999999999999", "at most 18446744073709551615"),
+    (&replay, "--step-timeout-ms", "-1", "at least 1"),
+    (&run, "--max-samples", "4294967296", "at most 4294967295"),
+    (&run, "--max-steps", "4294967296", "at most 4294967295"),
+    (&run, "--n-traces", "4294967296", "at most 4294967295"),
+    (&run, "--n-traces", "0", "at least 1"),
+  ];
+  for (args, option, value, limit) in cases {
+    let message = format!("{option} must be an integer of {limit}, got \"{value}\"");
+    assert_stops(&[args, &[option, value]].concat(), 2, &message);
+  }
+}
+
+#[test]
 fn a_trace_that_cannot_be_replayed_stops_the_core() {
   let scratch = Scratch::new();
   let driver = quoted(&example("faulty_driver"));

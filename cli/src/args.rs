@@ -2,6 +2,8 @@
 //! subcommand does not know is a usage error, never silently ignored.
 
 use std::fmt::Display;
+use std::num::{IntErrorKind, ParseIntError};
+use std::ops::RangeInclusive;
 use std::str::FromStr;
 
 /// The options of one subcommand.
@@ -55,13 +57,21 @@ impl Args {
     self.get(key).ok_or_else(|| format!("--{key} is required"))
   }
 
-  /// An integer of at least `min`, or `default` when the option is absent.
-  pub fn integer<T: FromStr + PartialOrd + Display>(&self, key: &str, min: T, default: T) -> Result<T, String> {
+  /// An integer in `range`, or `default` when the option is absent. The end of
+  /// `range` is the maximum of the type.
+  pub fn integer<T>(&self, key: &str, range: RangeInclusive<T>, default: T) -> Result<T, String>
+  where
+    T: FromStr<Err = ParseIntError> + PartialOrd + Display,
+  {
     let Some(text) = self.get(key) else {
       return Ok(default);
     };
-    let value = text.parse().ok().filter(|n| *n >= min);
-    value.ok_or_else(|| format!("--{key} must be an integer of at least {min}, got {text:?}"))
+    let limit = match text.parse() {
+      | Ok(value) if range.contains(&value) => return Ok(value),
+      | Err(e) if *e.kind() == IntErrorKind::PosOverflow => format!("at most {}", range.end()),
+      | _ => format!("at least {}", range.start()),
+    };
+    Err(format!("--{key} must be an integer of {limit}, got {text:?}"))
   }
 
   pub fn has(&self, key: &str) -> bool {
