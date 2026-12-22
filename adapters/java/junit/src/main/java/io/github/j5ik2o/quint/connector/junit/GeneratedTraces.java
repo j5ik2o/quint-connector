@@ -4,6 +4,7 @@ package io.github.j5ik2o.quint.connector.junit;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -21,14 +22,21 @@ final class GeneratedTraces {
   static void removeOf(long program) {
     String prefix = "quint-connector-" + program + "-";
     try {
-      for (File directory : files(temporaryDirectory())) {
-        if (directory.getName().startsWith(prefix)) {
-          remove(directory);
+      for (File temporary : List.of(temporaryDirectory(), systemTemporaryDirectory())) {
+        for (File directory : files(temporary)) {
+          if (directory.getName().startsWith(prefix)) {
+            remove(directory);
+          }
         }
       }
     } catch (IOException e) {
       System.err.println("quint-connector: cannot remove the generated traces: " + e);
     }
+  }
+
+  /** The one of a process of the user SYSTEM, for example of a service that runs the tests. */
+  private static File systemTemporaryDirectory() {
+    return new File(System.getenv("SystemRoot"), "SystemTemp");
   }
 
   /** The one of the program. The property {@code java.io.tmpdir} can name another one. */
