@@ -22,6 +22,9 @@ nix = { version = "0.32", default-features = false, features = ["signal"] }
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 signal-hook = "0.4"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
+
 # The core's own tests use the counter example driver. This is a
 # dev-dependency only: the core library never depends on any example.
 [dev-dependencies]

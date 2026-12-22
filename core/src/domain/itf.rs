@@ -284,8 +284,8 @@ pub struct ItfTrace {
 /// is the shell's job) into an [`ItfTrace`].
 ///
 /// Fail-closed: a document that is not valid JSON, has a repeated key,
-/// has unusable `#meta`, or has a state without its `mbt::` metadata is
-/// unreadable. A trace without states parses, and the replay rejects it
+/// has unusable `#meta`, has a state without its `mbt::` metadata, or does
+/// not start with `init` is unreadable. A trace without states parses, and the replay rejects it
 /// with `EmptyTrace`.
 ///
 /// # Errors
@@ -321,6 +321,15 @@ fn parse_document(text: &str) -> Result<(Option<String>, Vec<Json>), ItfError> {
   }
 }
 
+/// The action of state 0 must be `init` (`spec/itf.md` §2).
+pub(super) fn check_initial_action(action: &str) -> Result<(), String> {
+  if action == "init" {
+    Ok(())
+  } else {
+    Err(format!("initial state action must be \"init\", got {action:?}"))
+  }
+}
+
 fn decode_state(json: &Json, position: usize) -> Result<ItfState, TraceError> {
   let unreadable = |action: Option<&String>, reason: String| TraceError::State {
     step_index: position,
@@ -341,6 +350,9 @@ fn decode_state(json: &Json, position: usize) -> Result<ItfState, TraceError> {
     },
   };
   let unreadable = |reason: String| unreadable(Some(action), reason);
+  if position == 0 {
+    check_initial_action(action).map_err(unreadable)?;
+  }
   let picks = match fields.get("mbt::nondetPicks") {
     | Some(Json::Object(picks)) => decode_picks(picks).map_err(|e| unreadable(format!("mbt::nondetPicks: {}", e.0)))?,
     | Some(_) => return Err(unreadable("mbt::nondetPicks must be an object".to_string())),

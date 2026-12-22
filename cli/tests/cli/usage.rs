@@ -64,3 +64,19 @@ fn run_without_quint_stops_the_core() {
   let args = ["run", "--json", "--driver-cmd", "d", "--spec", "s", "--main", "m", "--seed", "0x1"];
   assert_stops(&args, 1, "cannot run quint");
 }
+
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_unicode_is_a_usage_error() {
+  use std::os::unix::ffi::OsStrExt;
+
+  let trace = std::ffi::OsStr::from_bytes(b"t\xff.itf.json");
+  let output = std::process::Command::new(env!("CARGO_BIN_EXE_quint-connector"))
+    .args(["replay-file", "--driver-cmd", "d", "--trace"])
+    .arg(trace)
+    .output()
+    .unwrap();
+  let stderr = String::from_utf8(output.stderr).unwrap();
+  assert_eq!((output.status.code(), output.stdout.as_slice()), (Some(2), &[][..]), "{stderr}");
+  assert!(stderr.contains(r#"the argument "t\xFF.itf.json" is not valid Unicode"#), "{stderr}");
+}

@@ -7,7 +7,7 @@
 //! (Imperative Shell side) is responsible for keeping synchronous
 //! and deterministic.
 
-use super::itf::{ItfTrace, TraceError};
+use super::itf::{check_initial_action, ItfTrace, TraceError};
 use super::value::QuintValue;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -474,14 +474,12 @@ where
     return Err(ReplayError::EmptyTrace { trace_index });
   }
   let initial = &trace.states[0];
-  if initial.action != "init" {
-    return Err(ReplayError::UnreadableStep {
-      trace_index,
-      step_index: 0,
-      action: Some(initial.action.clone()),
-      reason: format!("initial state action must be \"init\", got {:?}", initial.action),
-    });
-  }
+  check_initial_action(&initial.action).map_err(|reason| ReplayError::UnreadableStep {
+    trace_index,
+    step_index: 0,
+    action: Some(initial.action.clone()),
+    reason,
+  })?;
   driver.init(&initial.picks).map_err(|reason| ReplayError::driver(trace_index, 0, "init", reason))?;
   check_state(trace_index, 0, "init", &initial.state, driver, config)?;
 

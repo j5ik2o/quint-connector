@@ -175,6 +175,7 @@ dependencies = [
  "num-bigint",
  "quint-connector-core",
  "serde_json",
+ "windows-sys",
 ]
 
 [[package]]
@@ -189,6 +190,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signal-hook",
+ "windows-sys",
 ]
 
 [[package]]

@@ -93,7 +93,8 @@ failure. The [sample](../../examples/rust/tests/inventory_mbt/main.rs) has one.
   that Quint and the generated traces do not outlive the test process. It stays
   until that process ends, and it ends the process even if your code has a handler
   of its own. If the process ignores SIGHUP at the first `run`, for example because
-  `nohup` started it, it goes on ignoring it.
+  `nohup` started it, it goes on ignoring it. On Windows, the handler does the
+  same for Ctrl+C, Ctrl+Break, and the end of the console.
 - Traces from `quint test` and `quint verify` are not supported.
 
 ## This library or quint-connect?
