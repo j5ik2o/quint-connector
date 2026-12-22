@@ -1,6 +1,7 @@
 //! Runs the `quint-connector` program against real driver processes.
 //!
-//! `PATH` is empty in every run, so nothing here can use Quint.
+//! `PATH` is empty or has only stand-ins in every run, so nothing here can use
+//! Quint. The ignored tests are the exception.
 
 #![deny(
   missing_docs,
@@ -16,6 +17,8 @@
 #![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
 #![cfg_attr(not(test), deny(clippy::expect_used))]
 
+#[cfg(windows)]
+mod batch_file;
 mod conformance;
 mod failures;
 mod processes;
