@@ -1,0 +1,123 @@
+//! An inventory that reserves stock for customers.
+//!
+//! This is ordinary domain code. It does not know that a Quint specification
+//! exists. The driver in `tests/inventory_mbt/driver.rs` connects the two.
+
+use std::{
+  collections::{btree_map::Entry, BTreeMap},
+  fmt,
+  num::NonZeroU32,
+};
+
+pub mod broken;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReservationStatus {
+  Open,
+  Cancelled,
+  Shipped,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reservation {
+  pub product: String,
+  pub quantity: NonZeroU32,
+  pub status: ReservationStatus,
+}
+
+/// Why the inventory refused a request. A refused request changes nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rejection {
+  DuplicateReservation,
+  InsufficientStock,
+  UnknownReservation,
+  ReservationClosed,
+}
+
+impl fmt::Display for Rejection {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.write_str(match self {
+      | Rejection::DuplicateReservation => "the reservation identifier was already used",
+      | Rejection::InsufficientStock => "not enough stock is available",
+      | Rejection::UnknownReservation => "no reservation has this identifier",
+      | Rejection::ReservationClosed => "the reservation is already cancelled or shipped",
+    })
+  }
+}
+
+impl std::error::Error for Rejection {}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Stock {
+  on_hand: u64,
+  available: u64,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Inventory {
+  stock: BTreeMap<String, Stock>,
+  reservations: BTreeMap<String, Reservation>,
+}
+
+impl Inventory {
+  pub fn new() -> Self {
+    Self::default()
+  }
+
+  pub fn receive(&mut self, product: &str, quantity: NonZeroU32) {
+    let stock = self.stock.entry(product.to_string()).or_default();
+    stock.on_hand += u64::from(quantity.get());
+    stock.available += u64::from(quantity.get());
+  }
+
+  /// Set units aside under an identifier that the caller chooses.
+  pub fn reserve(&mut self, id: &str, product: &str, quantity: NonZeroU32) -> Result<(), Rejection> {
+    let Entry::Vacant(slot) = self.reservations.entry(id.to_string()) else {
+      return Err(Rejection::DuplicateReservation);
+    };
+    let stock = self.stock.get_mut(product).ok_or(Rejection::InsufficientStock)?;
+    stock.available = stock.available.checked_sub(u64::from(quantity.get())).ok_or(Rejection::InsufficientStock)?;
+    slot.insert(Reservation { product: product.to_string(), quantity, status: ReservationStatus::Open });
+    Ok(())
+  }
+
+  /// Give the units of an open reservation back.
+  pub fn cancel(&mut self, id: &str) -> Result<(), Rejection> {
+    let (reservation, stock) = self.open_reservation(id)?;
+    reservation.status = ReservationStatus::Cancelled;
+    stock.available += u64::from(reservation.quantity.get());
+    Ok(())
+  }
+
+  /// Send the units of an open reservation to the customer.
+  pub fn ship(&mut self, id: &str) -> Result<(), Rejection> {
+    let (reservation, stock) = self.open_reservation(id)?;
+    reservation.status = ReservationStatus::Shipped;
+    stock.on_hand -= u64::from(reservation.quantity.get());
+    Ok(())
+  }
+
+  /// Units in the warehouse, reserved or not.
+  pub fn on_hand(&self, product: &str) -> u64 {
+    self.stock.get(product).map_or(0, |stock| stock.on_hand)
+  }
+
+  /// Units that a new reservation can take.
+  pub fn available(&self, product: &str) -> u64 {
+    self.stock.get(product).map_or(0, |stock| stock.available)
+  }
+
+  /// Every reservation ever accepted, with its identifier.
+  pub fn reservations(&self) -> impl Iterator<Item = (&str, &Reservation)> {
+    self.reservations.iter().map(|(id, reservation)| (id.as_str(), reservation))
+  }
+
+  fn open_reservation(&mut self, id: &str) -> Result<(&mut Reservation, &mut Stock), Rejection> {
+    let reservation = self.reservations.get_mut(id).ok_or(Rejection::UnknownReservation)?;
+    if reservation.status != ReservationStatus::Open {
+      return Err(Rejection::ReservationClosed);
+    }
+    let stock = self.stock.get_mut(&reservation.product).expect("a reservation always refers to received stock");
+    Ok((reservation, stock))
+  }
+}

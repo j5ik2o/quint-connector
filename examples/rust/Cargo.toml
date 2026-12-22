@@ -1,0 +1,13 @@
+[package]
+name = "inventory-example"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0 OR MIT"
+description = "Inventory sample for quint-connector: a Rust implementation checked against a Quint specification"
+repository = "https://github.com/j5ik2o/quint-connector"
+publish = false
+
+# The inventory itself needs nothing from quint-connector. Only the test does.
+[dev-dependencies]
+quint-connector-core = { path = "../../core" }
+num-bigint = "0.5"

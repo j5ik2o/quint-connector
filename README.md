@@ -55,6 +55,8 @@ quint-connector/
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
+  examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
+  examples/rust/         # the inventory sample in Rust
 ```
 
 The Functional Core (`core/src/domain/`) contains no I/O, no
@@ -100,6 +102,13 @@ From a local checkout, the same binary installs with:
 ```
 cargo install --path cli
 ```
+
+## Learn by example
+
+Start with the [inventory sample](examples/inventory/README.md). It is a
+guide to writing a specification, choosing the compared state, writing
+a driver, and reading a failure, with a
+[Rust implementation](examples/rust/README.md) to copy.
 
 ## Running the counter example
 
