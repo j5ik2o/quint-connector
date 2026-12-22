@@ -1,3 +1,9 @@
 /target
 **/target
 node_modules
+
+# Coverage and line-count outputs (local runs; CI uploads them as artifacts).
+lcov.info
+coverage-html/
+coverage-summary.txt
+loc.json
