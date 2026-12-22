@@ -122,14 +122,15 @@ integer in ITF.
 ### 3.6 Sum types — `tag` / `value` records
 
 A Quint sum type is serialised as a JSON object with exactly the keys
-`tag` and `value`:
+`tag` (a string) and `value`:
 
 - `{"tag": "Some", "value": {"#bigint": "3"}}` decodes to
   `Some(3)`.
 - `{"tag": "None", "value": {"#tup": []}}` decodes to `None`.
 - In general, `{"tag": T, "value": v}` decodes to the variant `T`
   carrying `decode(v)`.
-- `tag` must be a string. Any other shape is a decoding error.
+- An object with other keys, or whose `tag` is not a string, is not a
+  variant. §3.7 applies to it.
 - The well-known `Option` type is a sum type:
   `type Option[a] = Some(a) | None`. `Some` carries a value, `None`
   carries the empty tuple. Do not special-case `Option` in the
@@ -137,14 +138,22 @@ A Quint sum type is serialised as a JSON object with exactly the keys
 
 ### 3.7 Records
 
-- A JSON object with no `#`-prefixed key and no `tag` key decodes to
-  a record. Each key is a field name; each value is decoded
+- A JSON object with no `#`-prefixed key that is not a variant (§3.6)
+  decodes to a record. Each key is a field name; each value is decoded
   recursively. Example: `{"count": {"#bigint": "3"}}` decodes to the
   record `{count: 3}`. A state has the same form, with its own rule for
   names (see §4).
-- A record with a field literally named `tag` is ambiguous with a sum
-  type and is a decoding error unless it also has exactly the keys
-  `tag` and `value` (in which case §3.6 applies).
+- A record can have a field named `tag`. Quint writes
+  `{ tag: "a", other: 1 }` as `{"other": {"#bigint": "1"}, "tag": "a"}`.
+  `core/tests/itf/tag_fields.itf.json` is a trace with such records.
+- Limit: a record with exactly the fields `tag` (a string) and `value` has
+  the same JSON as a variant. It decodes to a variant, and no decoder can
+  tell the two apart. An encoder must reject such a record, at any depth.
+  To compare it, rename one of the fields in the specification.
+- A variant that lost its `value`, or that has an extra key, decodes to a
+  record. A record is never equal to a variant, so a comparison with the
+  variant fails. As a pick it is an error (§2). In a field outside the
+  comparison scope (§4) it has no effect, like every other difference there.
 
 ### 3.8 What is NOT a value
 
@@ -199,7 +208,9 @@ The form is the same in a state and in a pick. A pick of the empty list is
 - A state decodes to a record of Quint values, after removing the
   `#meta` key and the `mbt::` metadata keys.
 - The names of variables and picks are not field names of a record. A name
-  can be `tag`, but a name that starts with `#` is an error.
+  can be `tag`, but a name that starts with `#` is an error. The object that
+  holds the variables or the picks is never a variant, also when its names
+  are exactly `tag` and `value`.
 - Comparison is by structural equality of the decoded Quint values,
   restricted to the comparison scope: the list of field names the
   specification declares comparable (see `spec/replay-protocol.md`).

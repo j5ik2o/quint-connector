@@ -57,12 +57,15 @@ public sealed interface Value {
     }
   }
 
-  /** A record. No field name can be {@code tag} or start with {@code #}. */
+  /**
+   * A record. No field name can start with {@code #}. A record with exactly the fields {@code tag} (a
+   * string) and {@code value} has the same JSON as a variant, so it cannot be a part of a state.
+   */
   record RecordValue(Map<String, Value> fields) implements Value {
     public RecordValue {
       fields = copy(fields);
       for (String name : fields.keySet()) {
-        if (name.equals("tag") || name.startsWith("#")) {
+        if (name.startsWith("#")) {
           throw new InvalidValueException("a record cannot have a field named " + name);
         }
       }

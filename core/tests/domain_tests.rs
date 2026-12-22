@@ -18,7 +18,9 @@
 
 use counter_example::CounterDriver;
 use num_bigint::BigInt;
-use quint_connector_core::domain::itf::{decode_value, encode_value, parse_trace, ItfError, ItfTrace, TraceError};
+use quint_connector_core::domain::itf::{
+  decode_fields, decode_value, encode_fields, encode_value, parse_trace, ItfError, ItfTrace, TraceError,
+};
 use quint_connector_core::domain::json::parse_json;
 use quint_connector_core::domain::replay::{replay_trace, Config, Driver, ReplayError, State, Step};
 use quint_connector_core::domain::seed::resolve_seed;
@@ -115,12 +117,83 @@ fn json_that_is_not_a_value_is_rejected() {
     json!({"a": true, "#x": true}),
     json!({"#meta": {}}),
     json!({"#unserializable": "x"}),
-    json!({"tag": "A"}),
-    json!({"tag": "A", "other": true}),
-    json!({"tag": "A", "value": true, "other": true}),
+    json!({"tag": "A", "#x": true}),
+    json!({"tag": "A", "value": null}),
   ] {
     assert!(decode_value(&json).is_err(), "{json}");
   }
+}
+
+fn record(fields: &[(&str, QuintValue)]) -> QuintValue {
+  QuintValue::Record(named(fields))
+}
+
+fn named(fields: &[(&str, QuintValue)]) -> BTreeMap<String, QuintValue> {
+  fields.iter().map(|(name, value)| (name.to_string(), value.clone())).collect()
+}
+
+/// Quint 0.35.0 wrote the trace (see `itf/tag_fields.qnt`).
+#[test]
+fn a_record_written_by_quint_can_have_a_field_named_tag() {
+  let trace = parse_trace(include_str!("itf/tag_fields.itf.json")).unwrap();
+  let text = |s: &str| QuintValue::Str(s.to_string());
+  let int = |n: i64| QuintValue::Int(BigInt::from(n));
+  let circle = QuintValue::Variant { tag: "Circle".to_string(), value: Box::new(int(1)) };
+  let state = &trace.states[0].state;
+  let expected = named(&[
+    ("tagOnly", record(&[("tag", text("Circle"))])),
+    ("tagAndOther", record(&[("tag", text("Circle")), ("other", int(1))])),
+    ("tagValueAndOther", record(&[("tag", text("Circle")), ("value", int(1)), ("other", int(1))])),
+    ("tagIsNoString", record(&[("tag", int(1)), ("value", int(1))])),
+    ("shape", circle.clone()),
+    // The limit of `spec/itf.md` §3.7: this is a record in the specification.
+    ("ambiguous", circle),
+    ("tag", text("Circle")),
+    ("value", int(1)),
+  ]);
+  assert_eq!(state, &expected);
+  let picked = record(&[("tag", text("a")), ("other", int(2))]);
+  assert_eq!(trace.states[1].picks["picked"], QuintValue::some(picked.clone()));
+  assert_eq!(trace.states[1].state["tagAndOther"], picked);
+}
+
+#[test]
+fn a_damaged_variant_is_a_record_and_differs_from_the_variant() {
+  let whole = decode_value(&json!({"tag": "A", "value": true})).unwrap();
+  for damaged in [
+    json!({"tag": "A"}),
+    json!({"value": true}),
+    json!({"tag": "A", "value": true, "other": true}),
+    json!({"tag": true, "value": true}),
+  ] {
+    let decoded = decode_value(&damaged).unwrap();
+    assert!(matches!(decoded, QuintValue::Record(_)), "{damaged}: {decoded}");
+    assert_ne!(decoded, whole);
+  }
+}
+
+#[test]
+fn a_record_that_looks_like_a_variant_cannot_be_encoded() {
+  let ambiguous = named(&[("tag", QuintValue::Str("A".to_string())), ("value", QuintValue::Bool(true))]);
+  let value = QuintValue::Record(ambiguous.clone());
+  for holder in [
+    value.clone(),
+    QuintValue::Tup(vec![value.clone()]),
+    QuintValue::List(vec![value.clone()]),
+    QuintValue::Set([value.clone()].into()),
+    QuintValue::Map([(value.clone(), QuintValue::Bool(true))].into()),
+    QuintValue::Map([(QuintValue::Bool(true), value.clone())].into()),
+    QuintValue::some(value.clone()),
+    record(&[("a", value)]),
+  ] {
+    let error = encode_value(&holder).unwrap_err();
+    assert!(error.0.contains("the same JSON as a variant"), "{holder}: {error}");
+    assert!(encode_fields(&named(&[("x", holder)])).is_err());
+  }
+  // Two variables can have these names, because a state is never a variant.
+  let state = json!({"tag": "A", "value": true});
+  assert_eq!(encode_fields(&ambiguous), Ok(state.clone()));
+  assert_eq!(decode_fields(state.as_object().unwrap()), Ok(ambiguous));
 }
 
 #[test]
@@ -180,6 +253,9 @@ fn a_pick_is_some_or_none() {
     r#"{"tag": "None", "value": true}"#,
     r#"{"tag": "None", "value": []}"#,
     r#"{"tag": "Other", "value": true}"#,
+    r#"{"tag": "None"}"#,
+    r#"{"tag": "Some"}"#,
+    r#"{"tag": "Some", "value": true, "other": true}"#,
   ] {
     let error = parse_trace(&trace_text(r#""x": true"#, &format!(r#"{{"p": {pick}}}"#))).unwrap_err();
     assert!(matches!(error, TraceError::State { step_index: 0, .. }), "{pick}: {error}");
@@ -241,8 +317,13 @@ fn encoding_is_the_inverse_of_decoding() {
     json!({"#set": [{"#bigint": "1"}, {"#bigint": "2"}]}),
     json!({"#map": [[{"#tup": [{"#bigint": "1"}]}, {"a": false, "b": "x"}]]}),
     json!({"tag": "Some", "value": {"tag": "None", "value": {"#tup": []}}}),
+    json!({"tag": "a"}),
+    json!({"tag": "a", "other": {"#bigint": "1"}}),
+    json!({"tag": "a", "value": true, "other": true}),
+    json!({"tag": {"#bigint": "1"}, "value": true}),
+    json!({"tag": {"tag": "a", "value": true}, "value": true}),
   ] {
-    assert_eq!(encode_value(&decode_value(&json).unwrap()), json);
+    assert_eq!(encode_value(&decode_value(&json).unwrap()), Ok(json));
   }
 }
 
