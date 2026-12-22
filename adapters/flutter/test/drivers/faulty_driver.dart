@@ -64,6 +64,12 @@ class FaultyDriver extends CounterDriver {
     super.step(action, picks);
   }
 
+  @override
+  Map<String, QuintValue> project() => {
+    ...super.project(),
+    if (arguments.first == 'repeat-element') 'members': QuintSet([7, 7].map(QuintInteger.fromInt)),
+  };
+
   /// Forwards output, as an implementation does with the log of a server. A sink that
   /// takes a stream rejects every other call.
   static bool _streams = false;
