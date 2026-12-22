@@ -313,7 +313,12 @@ func testStop(t *testing.T, inQuint bool) {
 				test.Env = append(test.Env, handleVariable+"=1")
 			}
 			if inQuint {
-				test.Env = append(test.Env, quintVariable+"=1")
+				// The brackets are special in the pattern of a file name.
+				temporary := filepath.Join(t.TempDir(), "[a] b")
+				if err := os.Mkdir(temporary, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				test.Env = append(test.Env, quintVariable+"=1", "TMPDIR="+temporary, "TMP="+temporary, "TEMP="+temporary)
 			}
 			var output strings.Builder
 			test.Stdout, test.Stderr = &output, &output
