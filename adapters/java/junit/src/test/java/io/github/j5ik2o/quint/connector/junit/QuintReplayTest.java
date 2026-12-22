@@ -362,6 +362,22 @@ class QuintReplayTest {
     assertEnded(HangingQuint.await(directory));
   }
 
+  @Test
+  @EnabledOnOs(OS.WINDOWS)
+  void theRemovalOfTracesDoesNotFollowALink() throws Exception {
+    Path file = Files.writeString(directory.resolve("file"), "");
+    // No program has the process ID 0.
+    Path link = Path.of(System.getenv("TMP"), "quint-connector-0-" + System.nanoTime());
+    List<String> command =
+        List.of("cmd", "/c", "mklink", "/J", link.toString(), directory.toString());
+    assertEquals(0, new ProcessBuilder(command).inheritIO().start().waitFor());
+
+    GeneratedTraces.removeOf(0);
+
+    assertFalse(Files.exists(link));
+    assertTrue(Files.exists(file));
+  }
+
   private static void assertEnded(HangingQuint.Started quint) throws Exception {
     Optional<ProcessHandle> process = ProcessHandle.of(quint.pid());
     if (process.isPresent()) {
