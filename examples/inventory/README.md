@@ -10,12 +10,8 @@ language has its own sample that uses them:
 | Language | Sample |
 | -------- | ------ |
 | Rust | [`examples/rust`](../rust/README.md) |
-<<<<<<< HEAD
-| C# | [`examples/csharp`](../csharp/README.md) |
-||||||| d1fa2aa
-=======
 | Java | [`examples/java`](../java/README.md) |
->>>>>>> origin/main
+| C# | [`examples/csharp`](../csharp/README.md) |
 
 ## The idea
 

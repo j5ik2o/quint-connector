@@ -5,25 +5,15 @@ Thin per-language adapters for quint-connector.
 | Language | Directory |
 | -------- | --------- |
 | Java | [`java/`](java/README.md), with a JUnit 5 helper |
-| C# | [`csharp/`](csharp/README.md) |
+| C# | [`csharp/`](csharp/README.md), with an xUnit helper |
 
-<<<<<<< HEAD
-To start, copy a sample: [`examples/csharp/`](../examples/csharp/README.md)
-for C#. The [inventory guide](../examples/inventory/README.md) explains it.
-
-Phase 2 adds Java and C# adapters. Phase 3 adds C, Flutter, and
-TypeScript. The Rust core starts the driver as a child process, and the
-||||||| d1fa2aa
-Phase 2 adds Java and C# adapters. Phase 3 adds C, Flutter, and
-TypeScript. The Rust core starts the driver as a child process, and the
-=======
 To start, install the `quint-connector` program, write a driver, and
-replay your traces from a test. The quick start in the
-[Java README](java/README.md#quick-start) shows each step, and the
+replay your traces from a test. The quick start for
+[Java](java/README.md#quick-start) or [C#](csharp/README.md#quick-start)
+shows each step, and the
 [inventory sample](../examples/inventory/README.md) has projects to copy.
 
 Phase 3 adds C, Flutter, and TypeScript. The Rust core starts the driver as a child process, and the
->>>>>>> origin/main
 adapter answers its requests as defined in
 [`spec/sidecar-protocol.md`](../spec/sidecar-protocol.md). That document
 is enough to write an adapter.
