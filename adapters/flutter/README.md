@@ -214,6 +214,10 @@ Reading `stdin` in the implementation throws. Native code, another isolate, or a
 process with `inheritStdio` can still take a request away. The replay then fails after
 the time limit.
 
+On Windows, a child process with `inheritStdio` that outlives the driver by more than
+`stepTimeout` makes a correct replay fail with a timeout, even if it writes nothing. Start
+it in another mode, for example `ProcessStartMode.detached`.
+
 ## Build and test
 
 Run these commands in `adapters/flutter`:
