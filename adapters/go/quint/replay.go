@@ -52,8 +52,8 @@ type Run struct {
 	MaxSteps int
 	// TraceCount is the number of traces that Quint writes.
 	TraceCount int
-	// Quint is the program of Quint: a path, or a name on PATH. The default is quint. On Windows, npm installs
-	// quint.cmd.
+	// Quint is the program of Quint: a path, or a name on PATH. The default is quint. On Windows, a name
+	// without an extension also finds a .cmd file, such as the quint.cmd that npm installs.
 	Quint string
 	Options
 }

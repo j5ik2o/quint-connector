@@ -180,7 +180,8 @@ impl Simulation {
   }
 
   /// The Quint program: a path, or a name on `PATH`. The default is `quint`.
-  /// On Windows, npm installs `quint.cmd`.
+  /// On Windows, a name without an extension also finds a `.cmd` file, such as
+  /// the `quint.cmd` that npm installs.
   #[must_use]
   pub fn quint(mut self, program: impl Into<String>) -> Self {
     self.quint = program.into();

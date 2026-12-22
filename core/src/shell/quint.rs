@@ -33,6 +33,85 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
   Err(ShellError(msg.into()))
 }
 
+/// The program of Quint. It is found once, so that the version check and the
+/// run start the same file.
+struct Quint<'a> {
+  /// The name or path that the caller gave, for messages.
+  name: &'a str,
+  program: PathBuf,
+  /// Whether the core found a batch file for the name.
+  is_found_batch_file: bool,
+}
+
+impl<'a> Quint<'a> {
+  fn find(name: &'a str) -> Self {
+    #[cfg(windows)]
+    if let Some(program) = batch_file_on_path(name) {
+      return Quint { name, program, is_found_batch_file: true };
+    }
+    Quint { name, program: PathBuf::from(name), is_found_batch_file: false }
+  }
+
+  fn command(&self) -> Command {
+    let mut command = Command::new(&self.program);
+    if self.is_found_batch_file {
+      // Otherwise `cmd.exe` looks for the `node` in the batch file of npm in
+      // the current directory first.
+      command.env("NoDefaultCurrentDirectoryInExePath", "1");
+    }
+    command
+  }
+
+  fn version(&self) -> Result<String, ShellError> {
+    let name = self.name;
+    let mut command = self.command();
+    command.arg("--version");
+    let output = output(command).map_err(|e| ShellError(format!("cannot run {name} --version: {e}")))?;
+    if !output.status.success() {
+      return err(format!(
+        "{name} --version failed with status {}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+      ));
+    }
+    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if version.is_empty() {
+      return err(format!("{name} --version printed nothing"));
+    }
+    Ok(version)
+  }
+
+  fn check_version(&self) -> Result<String, ShellError> {
+    let version = self.version()?;
+    if version != PINNED_QUINT_VERSION {
+      return err(format!(
+        "Quint version mismatch: pinned version is {PINNED_QUINT_VERSION}, but {} reports {version}. Refusing to generate traces under another Quint.",
+        self.name
+      ));
+    }
+    Ok(version)
+  }
+}
+
+/// The absolute path of the batch file for a program name without an extension, by the rules in
+/// `spec/replay-protocol.md` §6.1. `None` leaves the search to the standard
+/// library, which looks only for an `.exe` file.
+#[cfg(windows)]
+fn batch_file_on_path(name: &str) -> Option<PathBuf> {
+  if name.contains('.') || Path::new(name).file_name() != Some(OsStr::new(name)) {
+    return None;
+  }
+  let path = std::env::var_os("PATH")?;
+  std::env::split_paths(&path)
+    // An empty entry would be the current directory.
+    .filter(|directory| !directory.as_os_str().is_empty())
+    .flat_map(|directory| ["exe", "cmd"].map(|extension| directory.join(name).with_extension(extension)))
+    .find(|file| file.is_file())
+    .filter(|file| file.extension() == Some(OsStr::new("cmd")))
+    // The current directory of Quint can be another one.
+    .and_then(|file| std::path::absolute(file).ok())
+}
+
 /// Run `quint --version` and return the version string.
 ///
 /// # Errors
@@ -40,21 +119,7 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
 /// Returns a [`ShellError`] when Quint cannot be run, fails, or prints
 /// nothing.
 pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
-  let mut command = Command::new(quint_bin);
-  command.arg("--version");
-  let output = output(command).map_err(|e| ShellError(format!("cannot run {quint_bin} --version: {e}")))?;
-  if !output.status.success() {
-    return err(format!(
-      "{quint_bin} --version failed with status {}: {}",
-      output.status,
-      String::from_utf8_lossy(&output.stderr)
-    ));
-  }
-  let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-  if version.is_empty() {
-    return err(format!("{quint_bin} --version printed nothing"));
-  }
-  Ok(version)
+  Quint::find(quint_bin).version()
 }
 
 /// Check that the Quint on `PATH` is exactly the pinned version.
@@ -64,13 +129,7 @@ pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
 /// Returns a [`ShellError`] when the version cannot be read or is not the
 /// pinned one.
 pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
-  let version = quint_version(quint_bin)?;
-  if version != PINNED_QUINT_VERSION {
-    return err(format!(
-            "Quint version mismatch: pinned version is {PINNED_QUINT_VERSION}, but {quint_bin} reports {version}. Refusing to generate traces under another Quint."
-        ));
-  }
-  Ok(version)
+  Quint::find(quint_bin).check_version()
 }
 
 fn absolute(path: &Path) -> Result<PathBuf, ShellError> {
@@ -92,7 +151,8 @@ fn absolute_entries(path: &OsStr) -> Result<OsString, ShellError> {
 /// `clippy::too_many_arguments`).
 #[derive(Clone, Debug)]
 pub struct GenerateTracesArgs<'a> {
-  /// The Quint executable: a name on `PATH` or a path.
+  /// The Quint executable: a name on `PATH` or a path. On Windows, a name
+  /// without an extension also finds a `.cmd` file.
   pub quint_bin: &'a str,
   /// The Quint specification file.
   pub spec_path: &'a Path,
@@ -129,18 +189,20 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>, out_dir: &Path) -> Result<
   let max_samples = args.max_samples;
   let max_steps = args.max_steps;
   let n_traces = args.n_traces;
-  check_quint_version(quint_bin)?;
+  let mut quint = Quint::find(quint_bin);
+  quint.check_version()?;
   std::fs::create_dir_all(out_dir).map_err(|e| ShellError(format!("cannot create {}: {e}", out_dir.display())))?;
-  let mut command = Command::new(quint_bin);
   let mut spec_path = spec_path.to_path_buf();
   let mut out_pattern = out_dir.join(TRACE_PATTERN);
   // Quint replaces every `{seq}` in the pattern, also one in the name of a
   // directory. The pattern must then not name the directory.
-  if out_dir.to_string_lossy().contains("{seq}") {
-    // A name without a directory is looked up on `PATH`.
-    if Path::new(quint_bin).components().count() > 1 {
-      command = Command::new(absolute(Path::new(quint_bin))?);
-    }
+  let runs_in_out_dir = out_dir.to_string_lossy().contains("{seq}");
+  // A name without a directory is looked up on `PATH`.
+  if runs_in_out_dir && quint.program.components().count() > 1 {
+    quint.program = absolute(&quint.program)?;
+  }
+  let mut command = quint.command();
+  if runs_in_out_dir {
     if let Some(path) = std::env::var_os("PATH") {
       command.env("PATH", absolute_entries(&path)?);
     }
