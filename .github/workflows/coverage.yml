@@ -29,7 +29,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: llvm-tools-preview
-      - uses: taiki-e/cargo-llvm-cov@v1
+      - uses: taiki-e/cargo-llvm-cov@72dbaf99c6db8ca85e6f85bf01796a679a3f6d23 # v0.9.4
       - name: Measure coverage
         shell: bash
         run: |
