@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+
+package quint_test
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/j5ik2o/quint-connector/adapters/go/quint"
+)
+
+const (
+	fakeVariable = "QUINT_CONNECTOR_TEST_FAKE"
+	onePass      = `{"outcome":"pass","traces":[{"trace_index":0,"steps_checked":1}]}`
+)
+
+// runFakeProgram lets the test binary stand in for another program, which the environment variable names.
+func runFakeProgram() {
+	fake := os.Getenv(fakeVariable)
+	if fake == "" || (len(os.Args) == 3 && os.Args[1] == "quint-connector-driver") {
+		return
+	}
+	switch isVersion := os.Args[1] == "--version"; {
+	case fake == "child":
+		fmt.Println("noise from a child")
+	case fake == "sleep":
+		time.Sleep(30 * time.Second)
+	case isVersion && fake == "old":
+		fmt.Println("quint-connector 0.0.1 (Quint 0.35.0)")
+	case isVersion && fake == "unknown":
+		fmt.Println("usage: quint-connector")
+	case isVersion && fake == "failing-version":
+		fmt.Printf("quint-connector %s (Quint 0.35.0)\n", quint.Version)
+		os.Exit(1)
+	case isVersion:
+		fmt.Printf("quint-connector %s (Quint 0.35.0)\n", quint.Version)
+	case fake == "arguments":
+		fmt.Fprintln(os.Stderr, strings.Join(os.Args[1:], "\n"))
+		os.Exit(1)
+	case fake == "much-output":
+		fmt.Fprint(os.Stderr, strings.Repeat("log\n", 1<<18))
+		fmt.Print(onePass, strings.Repeat(" ", 1<<20))
+	default:
+		fmt.Print(onePass)
+	}
+	os.Exit(0)
+}
+
+// recorder keeps what a helper reports about a test.
+type recorder struct {
+	testing.TB
+	failed bool
+	text   string
+}
+
+func (r *recorder) Helper()         {}
+func (r *recorder) Log(args ...any) { r.text += fmt.Sprintln(args...) }
+
+func (r *recorder) Fatal(args ...any) {
+	r.failed = true
+	r.Log(args...)
+	runtime.Goexit()
+}
+
+func (r *recorder) Fatalf(format string, args ...any) { r.Fatal(fmt.Sprintf(format, args...)) }
+
+// record runs a check, and returns what it reports.
+func record(t *testing.T, check func(t testing.TB)) *recorder {
+	log := &recorder{TB: t}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		check(log)
+	}()
+	<-done
+	return log
+}
+
+// failureOf runs a check that must fail, and returns its message.
+func failureOf(t *testing.T, check func(t testing.TB)) string {
+	t.Helper()
+	log := record(t, check)
+	if !log.failed {
+		t.Error("the check did not fail")
+	}
+	return log.text
+}
+
+// logOf runs a check that must pass, and returns its log.
+func logOf(t *testing.T, check func(t testing.TB)) string {
+	t.Helper()
+	log := record(t, check)
+	if log.failed {
+		t.Errorf("the check failed: %s", log.text)
+	}
+	return log.text
+}
+
+func expectText(t *testing.T, got string, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(got, part) {
+			t.Errorf("got %q, want a text with %q", got, part)
+		}
+	}
+}
+
+func counterReplay(cli string) quint.ReplayFile {
+	return quint.ReplayFile{
+		Driver: quint.TestBinary("counter"), Traces: []string{conformance}, Options: quint.Options{CLI: cli},
+	}
+}
+
+func mustPass(r quint.ReplayFile) func(testing.TB) { return func(t testing.TB) { r.MustPass(t) } }
+
+func TestADivergenceFailsTheTest(t *testing.T) {
+	t.Parallel()
+	replay := quint.ReplayFile{
+		Driver: quint.TestBinary("counter-broken"), Traces: []string{conformance}, Options: quint.Options{Seed: "0x51ab"},
+	}
+	want := "trace 0 step 3 action Increment: field count diverged: expected 0, actual 1"
+	expectText(t, failureOf(t, mustPass(replay)), want+" (seed 0x51ab)")
+	if got := replay.MustFail(t); got.String() != want || got.Seed != "0x51ab" {
+		t.Errorf("got %q with the seed %q", got, got.Seed)
+	}
+}
+
+func TestMustFailNeedsAFailureOfTheReplay(t *testing.T) {
+	t.Parallel()
+	expectText(t, failureOf(t, func(t testing.TB) { counterReplay("").MustFail(t) }), "passed 10 traces")
+	expectText(t, failureOf(t, func(t testing.TB) { counterReplay("missing").MustFail(t) }), "Options.CLI")
+}
+
+func TestTheProgramComesFromTheFirstSetting(t *testing.T) {
+	cli := os.Getenv("QUINT_CONNECTOR_CLI")
+	if cli == "" {
+		path, err := exec.LookPath("quint-connector")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cli = path
+	}
+	t.Setenv("QUINT_CONNECTOR_CLI", "missing-from-variable")
+	counterReplay(cli).MustPass(t)
+	expectText(t, failureOf(t, mustPass(counterReplay("missing-from-option"))), "Options.CLI", "missing-from-option", "cargo install")
+	expectText(t, failureOf(t, mustPass(counterReplay(""))),
+		"the environment variable QUINT_CONNECTOR_CLI", "missing-from-variable", "cargo install")
+	t.Setenv("QUINT_CONNECTOR_CLI", "")
+	t.Setenv("PATH", filepath.Dir(cli))
+	counterReplay("").MustPass(t)
+	t.Setenv("PATH", "")
+	expectText(t, failureOf(t, mustPass(counterReplay(""))), "on PATH", "cargo install")
+}
+
+func TestAProgramOfAnotherVersionIsRejected(t *testing.T) {
+	for fake, found := range map[string]string{
+		"old":             "has version 0.0.1",
+		"unknown":         "does not report a version",
+		"failing-version": "does not report a version",
+	} {
+		t.Setenv(fakeVariable, fake)
+		text := failureOf(t, mustPass(counterReplay(os.Args[0])))
+		expectText(t, text, found, "has version "+quint.Version, "comes from Options.CLI")
+	}
+}
+
+func TestEverySettingBecomesAnArgument(t *testing.T) {
+	t.Setenv(fakeVariable, "arguments")
+	trace, err := filepath.Abs(conformance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := failureOf(t, func(t testing.TB) {
+		quint.Run{
+			Driver: quint.Command{"d", `say "hi"`, ""}, Spec: conformance, Main: "main",
+			MaxSamples: 2, MaxSteps: 3, TraceCount: 4, Quint: "q",
+			Options: quint.Options{
+				CLI: os.Args[0], Seed: "0x1", InitTimeout: time.Second, StepTimeout: time.Microsecond, RestartPerTrace: true,
+			},
+		}.MustPass(t)
+	})
+	want := []string{
+		"run", "--spec", trace, "--main", "main", "--max-samples", "2", "--max-steps", "3", "--n-traces", "4",
+		"--quint", "q", "--driver-cmd", `"d" "say "'"'"hi"'"'"" ""`, "--json", "--seed", "0x1",
+		"--init-timeout-ms", "1000", "--step-timeout-ms", "1", "--restart-per-trace",
+	}
+	expectText(t, text, "stopped before it could replay a trace\n"+strings.Join(want, "\n")+"\n")
+}
+
+func TestMuchOutputDoesNotBlock(t *testing.T) {
+	t.Setenv(fakeVariable, "much-output")
+	if log := logOf(t, mustPass(counterReplay(os.Args[0]))); len(log) < 1<<20 {
+		t.Errorf("got only %d bytes of the log", len(log))
+	}
+}
+
+func TestTheProgramRejectsAWrongSetting(t *testing.T) {
+	t.Parallel()
+	replay := counterReplay("")
+	replay.StepTimeout = -time.Second
+	expectText(t, failureOf(t, mustPass(replay)), "stopped before it could replay a trace", "step-timeout-ms")
+}
+
+func TestMissingTracesAreAFailure(t *testing.T) {
+	t.Parallel()
+	replay := counterReplay("")
+	replay.Traces = nil
+	expectText(t, failureOf(t, mustPass(replay)), "no trace to replay")
+	replay.Traces = []string{conformance, "missing.itf.json"}
+	expectText(t, failureOf(t, mustPass(replay)), "cannot read the trace", "missing.itf.json")
+	replay.Traces = []string{t.TempDir()}
+	expectText(t, failureOf(t, mustPass(replay)), "stopped before it could replay a trace")
+	run := quint.Run{Driver: quint.TestBinary("counter"), Spec: "missing.qnt", Main: "main"}
+	expectText(t, failureOf(t, func(t testing.TB) { run.MustPass(t) }), "cannot read the specification")
+}
+
+func TestAMissingDriverIsAFailure(t *testing.T) {
+	t.Parallel()
+	replay := counterReplay("")
+	replay.Driver = nil
+	expectText(t, failureOf(t, mustPass(replay)), "has no driver")
+	replay.Driver = quint.TestBinary("counters")
+	expectText(t, failureOf(t, mustPass(replay)), `does not serve the driver "counters"`, "TestMain")
+	replay.Driver = quint.Command{"missing-program"}
+	if got := replay.MustFail(t); got.Kind != quint.DriverError || got.TraceIndex != -1 {
+		t.Errorf("got %v", got)
+	}
+}
+
+// The test binary would otherwise start itself without an end.
+func TestAnUnknownDriverDoesNotRunTheTests(t *testing.T) {
+	t.Parallel()
+	output, err := exec.Command(os.Args[0], "quint-connector-driver", "unknown").CombinedOutput()
+	if err == nil || string(output) != "quint-connector: ServeDrivers got no driver \"unknown\"\n" {
+		t.Errorf("got %v and the output %s", err, output)
+	}
+}
+
+func TestHangingReplay(t *testing.T) {
+	if os.Getenv(addressVariable) == "" {
+		t.Skip("TestStoppedTestStopsTheDriver runs this")
+	}
+	quint.ReplayFile{Driver: quint.TestBinary("hang"), Traces: []string{writeTrace(t)},
+		Options: quint.Options{StepTimeout: time.Hour}}.MustPass(t)
+}
+
+func TestStoppedTestStopsTheDriver(t *testing.T) {
+	t.Parallel()
+	stops := map[string]func(*os.Process) error{
+		"at the time limit": func(*os.Process) error { return nil },
+	}
+	if runtime.GOOS == "windows" {
+		stops["killed"] = (*os.Process).Kill
+	} else {
+		stops["interrupted"] = func(p *os.Process) error { return p.Signal(os.Interrupt) }
+	}
+	for name, stop := range stops {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer listener.Close()
+			limit := "60s"
+			if name == "at the time limit" {
+				limit = "12s"
+			}
+			test := exec.Command(os.Args[0], "-test.run=^TestHangingReplay$", "-test.timeout="+limit)
+			test.Env = append(os.Environ(), addressVariable+"="+listener.Addr().String())
+			var output strings.Builder
+			test.Stdout, test.Stderr = &output, &output
+			test.WaitDelay = time.Second
+			if err := test.Start(); err != nil {
+				t.Fatal(err)
+			}
+			ended := make(chan error, 1)
+			go func() {
+				ended <- test.Wait()
+				// The driver does not come any more.
+				listener.Close()
+			}()
+			driver, err := listener.Accept()
+			if err != nil {
+				t.Fatalf("the driver did not start: %v\n%s", <-ended, &output)
+			}
+			defer driver.Close()
+			if err := stop(test.Process); err != nil {
+				t.Error(err)
+			}
+			if err := <-ended; err == nil {
+				t.Error("the test passed")
+			}
+			// The driver never writes, so the read ends when the process ends.
+			driver.SetReadDeadline(time.Now().Add(10 * time.Second))
+			if _, err := driver.Read(make([]byte, 1)); err == nil || os.IsTimeout(err) {
+				t.Errorf("the driver still runs: %v", err)
+			}
+			switch name {
+			case "at the time limit":
+				expectText(t, output.String(), "--- FAIL: TestHangingReplay", "time limit of go test")
+			case "interrupted":
+				if code := test.ProcessState.ExitCode(); code != -1 {
+					t.Errorf("the test must end from the signal, but it has the exit code %d", code)
+				}
+			}
+		})
+	}
+}
