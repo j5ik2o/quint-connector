@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Messages between a water meter and the server",
+  "oneOf": [
+    { "$ref": "#/$defs/report" },
+    { "$ref": "#/$defs/ack" }
+  ],
+  "$defs": {
+    "report": {
+      "description": "From the meter to the server: units that were used since the report before.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "report" },
+        "sequence": { "$ref": "#/$defs/sequence" },
+        "units": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      },
+      "required": ["type", "sequence", "units"],
+      "additionalProperties": false
+    },
+    "ack": {
+      "description": "From the server to the meter: the report with this number has arrived.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "ack" },
+        "sequence": { "$ref": "#/$defs/sequence" }
+      },
+      "required": ["type", "sequence"],
+      "additionalProperties": false
+    },
+    "sequence": {
+      "description": "The number of a report. The first report has number 1.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    }
+  }
+}
