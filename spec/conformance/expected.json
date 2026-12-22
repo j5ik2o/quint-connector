@@ -1,100 +1,228 @@
 {
-    "counter_0": {
-        "final_count": 5,
-        "n_states": 11,
-        "steps": [
-            {
-                "action": "init",
-                "amount": null,
-                "count": 0,
-                "index": 0
-            },
-            {
-                "action": "Decrement",
-                "amount": 2,
-                "count": -2,
-                "index": 1
-            },
-            {
-                "action": "Decrement",
-                "amount": 1,
-                "count": -3,
-                "index": 2
-            },
-            {
-                "action": "Increment",
-                "amount": 3,
-                "count": 0,
-                "index": 3
-            },
-            {
-                "action": "Increment",
-                "amount": 1,
-                "count": 1,
-                "index": 4
-            },
-            {
-                "action": "Increment",
-                "amount": 1,
-                "count": 2,
-                "index": 5
-            },
-            {
-                "action": "Decrement",
-                "amount": 2,
-                "count": 0,
-                "index": 6
-            },
-            {
-                "action": "Increment",
-                "amount": 3,
-                "count": 3,
-                "index": 7
-            },
-            {
-                "action": "Decrement",
-                "amount": 2,
-                "count": 1,
-                "index": 8
-            },
-            {
-                "action": "Increment",
-                "amount": 1,
-                "count": 2,
-                "index": 9
-            },
-            {
-                "action": "Increment",
-                "amount": 3,
-                "count": 5,
-                "index": 10
-            }
-        ]
+  "suite": "counter",
+  "quint_version": "0.35.0",
+  "spec": "spec/counter.qnt",
+  "main": "counter",
+  "seed": "0x51ab",
+  "command": "quint run --mbt --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10 --main counter spec/counter.qnt --out-itf spec/conformance/counter_{seq}.itf.json",
+  "compare_fields": [
+    "count"
+  ],
+  "known_actions": [
+    "Increment",
+    "Decrement"
+  ],
+  "broken_definition": "Increment adds one too many: it adds amount + 1. Everything else is correct.",
+  "traces": [
+    {
+      "file": "counter_0.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 0,
+        "step_index": 3,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "0"
+        },
+        "actual": {
+          "#bigint": "1"
+        }
+      }
     },
-    "expected_replay_result": {
-        "all_traces_with_broken_counter": "fail, first divergence at the step where the broken implementation first disagrees",
-        "all_traces_with_correct_counter": "pass",
-        "counter_0": "pass"
+    {
+      "file": "counter_1.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 1,
+        "step_index": 2,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "0"
+        },
+        "actual": {
+          "#bigint": "1"
+        }
+      }
     },
-    "generation": {
-        "command": "quint run --mbt --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10 --main counter spec/counter.qnt",
-        "max_samples": 10,
-        "max_steps": 10,
-        "n_traces": 10,
-        "seed": "0x51ab"
+    {
+      "file": "counter_2.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 2,
+        "step_index": 1,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "3"
+        },
+        "actual": {
+          "#bigint": "4"
+        }
+      }
     },
-    "quint_version": "0.35.0",
-    "spec": "spec/counter.qnt",
-    "traces": [
-        "counter_0.itf.json",
-        "counter_1.itf.json",
-        "counter_2.itf.json",
-        "counter_3.itf.json",
-        "counter_4.itf.json",
-        "counter_5.itf.json",
-        "counter_6.itf.json",
-        "counter_7.itf.json",
-        "counter_8.itf.json",
-        "counter_9.itf.json"
-    ]
+    {
+      "file": "counter_3.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 3,
+        "step_index": 2,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "2"
+        },
+        "actual": {
+          "#bigint": "3"
+        }
+      }
+    },
+    {
+      "file": "counter_4.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 4,
+        "step_index": 5,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "-3"
+        },
+        "actual": {
+          "#bigint": "-2"
+        }
+      }
+    },
+    {
+      "file": "counter_5.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 5,
+        "step_index": 4,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "-2"
+        },
+        "actual": {
+          "#bigint": "-1"
+        }
+      }
+    },
+    {
+      "file": "counter_6.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 6,
+        "step_index": 3,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "-2"
+        },
+        "actual": {
+          "#bigint": "-1"
+        }
+      }
+    },
+    {
+      "file": "counter_7.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 7,
+        "step_index": 3,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "0"
+        },
+        "actual": {
+          "#bigint": "1"
+        }
+      }
+    },
+    {
+      "file": "counter_8.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 8,
+        "step_index": 1,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "2"
+        },
+        "actual": {
+          "#bigint": "3"
+        }
+      }
+    },
+    {
+      "file": "counter_9.itf.json",
+      "correct": {
+        "outcome": "pass",
+        "steps_checked": 10
+      },
+      "broken": {
+        "outcome": "fail",
+        "kind": "Divergence",
+        "trace_index": 9,
+        "step_index": 1,
+        "action": "Increment",
+        "field": "count",
+        "expected": {
+          "#bigint": "2"
+        },
+        "actual": {
+          "#bigint": "3"
+        }
+      }
+    }
+  ]
 }

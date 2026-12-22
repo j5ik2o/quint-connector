@@ -52,6 +52,8 @@ jobs:
           quint run --backend typescript --seed 0x51ab --max-samples 2000 --max-steps 40 \
             --invariant inv --verbosity 1 spec/sidecar.qnt
           quint test --backend typescript spec/conformance/counter.qnt
+          quint typecheck spec/conformance/values/values.qnt
+          quint test --backend typescript spec/conformance/values/values.qnt
       - name: Build the CLI
         run: cargo build --release --package quint-connector-cli
       - name: Replay with the built CLI

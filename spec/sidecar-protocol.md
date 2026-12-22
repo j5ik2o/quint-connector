@@ -177,9 +177,9 @@ adapter library prevents this by writing to stdout only in its request loop.
 After a malformed reply, the end of stdout, or a timeout, the core sends
 nothing more and kills the driver process and, where the platform allows it,
 its child processes. It does the same when the driver has not exited in time
-after `shutdown`, so no driver is left running when the core exits. A failure
-during the cleanup after a failed replay goes
-to stderr and does not replace the reported failure.
+after `shutdown`, so no driver is left running when the core exits. A failure during the
+cleanup after a failed replay goes to stderr and does not replace the
+reported failure.
 
 ### 5.1 Timeouts
 
@@ -196,13 +196,16 @@ timeout. Both values must be positive integers.
 ### 5.2 Failure report
 
 The report has the fields in `spec/replay-protocol.md` §4 and the seed. The
-core writes a readable form of a failure to stderr. With `--json` it also writes one JSON
-object to stdout. Values in it use the encoding in `spec/itf.md` §3.
+core writes a readable form of a failure to stderr. With `--json` it also
+writes one JSON object to stdout. Values in it use the encoding in
+`spec/itf.md` §3. The names are the same as in the `expected.json` files of
+`spec/conformance/`.
 
-- `result`: `"pass"` or `"fail"`.
+- `outcome`: `"pass"` or `"fail"`.
 - `seed`: present when it is known. `run` always knows it. `replay-file`
   knows it only if the caller passes `--seed`.
-- `traces`: the number of traces replayed, for a pass.
+- `traces`: for a pass, one record for each trace, in order.
+  `steps_checked` does not count state 0.
 - `failure`: the fields in §4 under the same names, for a failure. A field
   that does not apply is absent, never `null`.
 
@@ -274,7 +277,7 @@ The trace has two states.
 The driver exits with code 0. The core exits with code 0 and reports:
 
 ```json
-{"result": "pass", "seed": "0x51ab", "traces": 1}
+{"outcome": "pass", "seed": "0x51ab", "traces": [{"trace_index": 0, "steps_checked": 1}]}
 ```
 
 ### 8.2 Divergence
@@ -292,13 +295,13 @@ first two steps are left out.
 The core exits with a non-zero code and reports:
 
 ```json
-{"result": "fail", "seed": "0x51ab", "failure": {"kind": "Divergence", "trace_index": 0, "step_index": 3, "action": "Increment", "field": "count", "expected": {"#bigint": "0"}, "actual": {"#bigint": "1"}}}
+{"outcome": "fail", "seed": "0x51ab", "failure": {"kind": "Divergence", "trace_index": 0, "step_index": 3, "action": "Increment", "field": "count", "expected": {"#bigint": "0"}, "actual": {"#bigint": "1"}}}
 ```
 
 If the driver had replied `{"ok": true, "state": {}}`, the report would be:
 
 ```json
-{"result": "fail", "seed": "0x51ab", "failure": {"kind": "MissingField", "trace_index": 0, "step_index": 3, "action": "Increment", "field": "count", "missing_from": "Implementation"}}
+{"outcome": "fail", "seed": "0x51ab", "failure": {"kind": "MissingField", "trace_index": 0, "step_index": 3, "action": "Increment", "field": "count", "missing_from": "Implementation"}}
 ```
 
 ### 8.3 Driver error
@@ -311,7 +314,7 @@ If the driver had replied `{"ok": true, "state": {}}`, the report would be:
 ```
 
 ```json
-{"result": "fail", "seed": "0x51ab", "failure": {"kind": "DriverError", "trace_index": 0, "step_index": 1, "action": "Decrement", "reason": "the counter must not be negative"}}
+{"outcome": "fail", "seed": "0x51ab", "failure": {"kind": "DriverError", "trace_index": 0, "step_index": 1, "action": "Decrement", "reason": "the counter must not be negative"}}
 ```
 
 ## 9. Decisions

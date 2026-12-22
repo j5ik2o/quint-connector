@@ -14,3 +14,6 @@ The driver code does only two things: `apply` (translate a Quint action
 and its nondet picks into implementation calls) and `project` (extract
 the implementation state into a comparable shape). No adapter reads ITF
 files, invokes Quint, or compares states.
+
+Every adapter must pass the conformance set. See
+`spec/conformance/README.md` for how to run it.
