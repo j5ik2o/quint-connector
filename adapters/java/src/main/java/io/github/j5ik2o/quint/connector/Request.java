@@ -21,10 +21,8 @@ sealed interface Request {
 
   record Shutdown() implements Request {}
 
-  static Request parse(byte[] line) throws CharacterCodingException {
-    // The decoder of a charset reports malformed input. The String constructor replaces it.
-    String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(line)).toString();
-    if (!(Json.parse(text) instanceof Json.Obj message)) {
+  static Request parse(byte[] line) {
+    if (!(Json.parse(decode(line)) instanceof Json.Obj message)) {
       throw new InvalidValueException("a request must be a JSON object");
     }
     String op = string(message, "op");
@@ -48,6 +46,15 @@ sealed interface Request {
       }
       default -> throw new InvalidValueException("unknown op " + op);
     };
+  }
+
+  private static String decode(byte[] line) {
+    try {
+      // The decoder of a charset reports malformed input. The String constructor replaces it.
+      return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(line)).toString();
+    } catch (CharacterCodingException e) {
+      throw new InvalidValueException("a request must be valid UTF-8");
+    }
   }
 
   /** Another version can have other keys, and the answer to it is the version of this library. */

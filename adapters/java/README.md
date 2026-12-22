@@ -50,7 +50,7 @@ public final class CounterDriver implements Driver {
 ```
 
 The core starts the class with `--driver-cmd`, for example
-`--driver-cmd "java -cp build/classes/java/main:quint-connector.jar CounterDriver"`.
+`--driver-cmd "java -cp build/classes/java/main:quint-connector-0.1.0.jar CounterDriver"`.
 
 [`ValuesDriver`](src/test/java/io/github/j5ik2o/quint/connector/conformance/ValuesDriver.java)
 is a complete example that uses every value type and a pick in `init`.

@@ -95,12 +95,17 @@ public final class DriverProcess {
     }
   }
 
-  private static byte[] encode(Json.Obj reply) throws CharacterCodingException {
-    // The encoder of a charset reports a lone surrogate. String.getBytes replaces it.
-    ByteBuffer bytes = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(reply.write() + "\n"));
-    byte[] line = new byte[bytes.remaining()];
-    bytes.get(line);
-    return line;
+  private static byte[] encode(Json.Obj reply) {
+    try {
+      // The encoder of a charset reports a lone surrogate. String.getBytes replaces it.
+      ByteBuffer bytes =
+          StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(reply.write() + "\n"));
+      byte[] line = new byte[bytes.remaining()];
+      bytes.get(line);
+      return line;
+    } catch (CharacterCodingException e) {
+      throw new InvalidValueException("a string in the reply has half of a surrogate pair");
+    }
   }
 
   private static byte[] errorReply(Throwable failure) {

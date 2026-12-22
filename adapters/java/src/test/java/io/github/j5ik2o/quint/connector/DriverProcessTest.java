@@ -269,7 +269,7 @@ class DriverProcessTest {
     request[8] = (byte) 0xFF;
     Result result = serve(picks -> new Steps(), request);
     assertError(result.last());
-    assertTrue(result.last().contains("Input length"), result.last());
+    assertTrue(result.last().contains("UTF-8"), result.last());
   }
 
   @Test

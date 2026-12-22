@@ -89,6 +89,21 @@ class ChildProcessTest {
     }
   }
 
+  @Test
+  void aNeededPickThatIsNoneIsAnErrorReplyAndTheProcessStillShutsDown() throws Exception {
+    try (ChildDriver driver = new ChildDriver(List.of(), CounterDriver.class)) {
+      assertExchange(driver, example("### 8.1 Pass").subList(0, 4));
+      String none = "{\"tag\": \"None\", \"value\": {\"#tup\": []}}";
+      String reply =
+          driver.exchange(
+              "{\"op\": \"step\", \"trace_index\": 0, \"step_index\": 1, \"action\": \"Increment\","
+                  + " \"picks\": {\"amount\": " + none + "}}");
+      assertEquals("{\"ok\": false, \"error\": \"pick amount is None\"}", reply);
+      assertEquals("{\"ok\": true}", driver.exchange(SHUTDOWN));
+      assertCleanExit(driver);
+    }
+  }
+
   private static String valuesRequest(String op, String pick, String value) {
     List<String> names =
         List.of(
