@@ -25,15 +25,41 @@ pub fn lock(dir: &Path, name: &str) -> io::Result<File> {
   Ok(file)
 }
 
-/// What a program does when [`spawn_child`] started it.
+/// What a program does when [`spawn_child`] started it. It ends when the test
+/// writes the file `end-child`.
 pub fn run_as_child(dir: &Path) -> io::Result<()> {
   let _alive = lock(dir, "alive-child")?;
-  hang()
+  for _ in 0..60_000 {
+    if dir.join("end-child").exists() {
+      break;
+    }
+    sleep(Duration::from_millis(10));
+  }
+  exit(0)
+}
+
+/// Keep the standard handles of this process from its children, as the JVM
+/// does. Windows otherwise gives a child all of them, also those that
+/// [`Command`] replaces.
+#[cfg(windows)]
+fn keep_standard_handles() -> io::Result<()> {
+  use std::os::windows::io::AsRawHandle;
+  use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+
+  for handle in [io::stdin().as_raw_handle(), io::stdout().as_raw_handle(), io::stderr().as_raw_handle()] {
+    // SAFETY: the standard handles stay open as long as this process.
+    if unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) } == 0 {
+      return Err(io::Error::last_os_error());
+    }
+  }
+  Ok(())
 }
 
 /// Start this program again with the argument `child`. The child outlives
 /// this process, so nothing waits for it.
 pub fn spawn_child(dir: &Path, stdout: Stdio) -> io::Result<()> {
+  #[cfg(windows)]
+  keep_standard_handles()?;
   Command::new(std::env::current_exe()?).arg("child").stdout(stdout).stderr(Stdio::null()).spawn()?;
   let is_alive = || match File::open(dir.join("alive-child")) {
     | Ok(file) => matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
