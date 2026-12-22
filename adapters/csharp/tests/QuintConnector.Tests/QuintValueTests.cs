@@ -48,4 +48,14 @@ public class QuintValueTests
         Assert.Throws<QuintValueException>(() => new QuintSet([1, 1]));
         Assert.Throws<QuintValueException>(() => new QuintMap([(1, "a"), (1, "b")]));
     }
+
+    [Fact]
+    public void Text_of_a_value_uses_the_notation_of_the_core()
+    {
+        var value = new QuintRecord(
+            ("a", new QuintSet([10, 9, "x"])),
+            ("b", new QuintMap([("k", new QuintTuple(true, "\"\\\n\0"))])),
+            ("c", new QuintVariant("None")));
+        Assert.Equal("""{a: Set("x", 9, 10), b: Map("k" -> (true, "\"\\\n\u{0}")), c: None(())}""", value.ToString());
+    }
 }

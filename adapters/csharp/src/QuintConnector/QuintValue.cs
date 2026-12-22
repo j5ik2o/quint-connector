@@ -71,6 +71,9 @@ public abstract record QuintValue
     /// <summary>The variant of a sum type.</summary>
     public QuintVariant AsVariant() => As<QuintVariant>("a variant of a sum type");
 
+    /// <summary>The value in the notation of Quint, for messages.</summary>
+    public sealed override string ToString() => ValueText.Of(this);
+
     private T As<T>(string expected)
         where T : QuintValue =>
         this as T ?? throw new QuintValueException($"expected {expected}, but the value is {TypeName}");

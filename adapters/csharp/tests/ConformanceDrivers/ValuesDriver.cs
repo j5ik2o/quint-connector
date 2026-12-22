@@ -2,7 +2,7 @@ using QuintConnector;
 
 namespace ConformanceDrivers;
 
-internal sealed class ValuesDriver(Values values) : IDriver
+public sealed class ValuesDriver(Values values) : IDriver
 {
     public static readonly DriverConfig Config = new(
         ["number", "flag", "text", "pair", "members", "labels", "profile", "shape"],

@@ -2,9 +2,9 @@ using System.Numerics;
 
 namespace ConformanceDrivers;
 
-internal sealed record Profile(string Name, bool Active);
+public sealed record Profile(string Name, bool Active);
 
-internal abstract record Shape
+public abstract record Shape
 {
     public sealed record Empty : Shape;
 
@@ -14,7 +14,7 @@ internal abstract record Shape
 }
 
 /// <summary>The implementation of the <c>values</c> suite in <c>spec/conformance/README.md</c>.</summary>
-internal sealed class Values(BigInteger firstNumber)
+public sealed class Values(BigInteger firstNumber)
 {
     private readonly HashSet<BigInteger> _members = [];
     private readonly Dictionary<BigInteger, string> _labels = [];

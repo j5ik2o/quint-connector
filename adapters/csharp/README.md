@@ -1,13 +1,58 @@
 # C# adapter
 
-`QuintConnector` is a library for .NET 8 or later. You write a driver that
-connects your implementation to the actions of a Quint specification. The
-library answers the requests of the `quint-connector` core, as defined in
-[`spec/sidecar-protocol.md`](../../spec/sidecar-protocol.md). It has no
-package dependencies.
+Check a .NET implementation against a Quint specification. There are two
+libraries, both for .NET 8 or later:
 
-The library does not read ITF files, start Quint, or compare states. The
-core does that.
+| Library | Content |
+| ------- | ------- |
+| `QuintConnector` | The driver side: your code answers the requests of the `quint-connector` core. No package dependencies. |
+| `QuintConnector.Xunit` | A helper that starts a replay from an xUnit v3 test and reports the result |
+
+The libraries do not read ITF files, start Quint, or compare states. The
+core does that, as defined in
+[`spec/sidecar-protocol.md`](../../spec/sidecar-protocol.md).
+
+## Quick start
+
+The [inventory sample](../../examples/csharp/README.md) is a complete
+project to copy. It explains how to depend on the libraries, which are not
+on NuGet yet. These are the parts:
+
+1. Install the core. This needs a Rust toolchain:
+
+   ```sh
+   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
+   ```
+
+2. Write a [driver](#write-a-driver) in a console project of its own. The
+   core starts it as a program.
+3. Reference the driver project and `QuintConnector.Xunit` from the test
+   project, and copy the traces to its output directory:
+
+   ```xml
+   <None Include="traces/*.itf.json" CopyToOutputDirectory="PreserveNewest" />
+   ```
+
+4. Write the test:
+
+   ```csharp
+   using QuintConnector.Xunit;
+   using Xunit;
+
+   public class CounterTests
+   {
+       [Fact]
+       public Task The_counter_follows_the_specification() =>
+           QuintReplay.ReplayFileAsync(DriverCommand.For<CounterDriver>(), ["traces"]);
+   }
+   ```
+
+`dotnet test` then replays every trace. A failure names the first step that
+differs:
+
+```
+trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
+```
 
 ## Write a driver
 
@@ -21,7 +66,7 @@ DriverHost.Run(
     new DriverConfig(CompareFields: ["count"], KnownActions: ["Increment", "Decrement"]),
     init: picks => new CounterDriver());
 
-class CounterDriver : IDriver
+public class CounterDriver : IDriver
 {
     private readonly Counter _counter = new();
 
@@ -66,6 +111,32 @@ class Counter
 `DriverHost.Run` does not return. It exits the process with the exit code that
 the protocol requires.
 
+## Replay from a test
+
+| Method | Traces |
+| ------ | ------ |
+| `QuintReplay.ReplayFileAsync(driver, traces)` | Committed files, or directories of them. Quint is not needed. |
+| `QuintReplay.RunAsync(driver, spec, main)` | New ones that Quint generates. The pinned Quint must be on `PATH`. |
+
+- **The driver.** `DriverCommand.For<CounterDriver>("--verbose")` starts the
+  program that contains the type, with these arguments. For another program,
+  use `new DriverCommand("path/to/program", "argument")`. Do not add quotes.
+- **The core.** The helper takes the path from `ReplayOptions.CliPath`, then
+  from the environment variable `QUINT_CONNECTOR_CLI`, and then searches
+  `PATH`. A path that does not exist fails the test.
+- **The result.** The methods return only if the core exits with code 0 and
+  reports a pass of at least one trace. Otherwise they throw a
+  `ReplayFailedException`, and the test fails. `Failure` holds the parts of
+  the report, for a test that expects a failure.
+- **Relative paths** start at the output directory of the test project.
+- **The log.** What the driver writes to standard error becomes the output of
+  the test.
+- **Time limits.** Set `InitTimeout` and `StepTimeout` in `ReplayOptions`.
+  If xUnit cancels a test, the helper stops the core and the driver.
+
+On Windows, npm installs Quint as a batch file. Set `RunOptions.QuintPath`
+to `quint.cmd` there.
+
 ## Values
 
 | Quint | Read | Write |
@@ -98,10 +169,19 @@ Run these commands in `adapters/csharp`, with the .NET 10 SDK and the
 .NET 8 runtime. The library targets .NET 8, and the tests run on both versions:
 
 ```sh
+cargo build --package quint-connector-cli
+export QUINT_CONNECTOR_CLI="$(git rev-parse --show-toplevel)/target/debug/quint-connector"
 dotnet format --verify-no-changes
 dotnet test
 ```
 
 `tests/ConformanceDrivers` holds the correct and the broken drivers of
-[the conformance set](../../spec/conformance/README.md). The tests start them
-as child processes and play the core.
+[the conformance set](../../spec/conformance/README.md).
+`QuintConnector.Tests` plays the core against them.
+`QuintConnector.Xunit.Tests` replays the whole set with the real core.
+
+One test needs Quint, so it runs only on request:
+
+```sh
+dotnet test --project tests/QuintConnector.Xunit.Tests --explicit only
+```
