@@ -194,6 +194,7 @@ Run these commands in `adapters/flutter`:
 ```sh
 cargo build --package quint-connector-cli
 export QUINT_CONNECTOR_CLI="$(git rev-parse --show-toplevel)/target/debug/quint-connector"
+dart pub get
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 dart test
