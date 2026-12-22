@@ -51,6 +51,9 @@ public final class CounterDriver implements Driver {
 
 The core starts the class with `--driver-cmd`, for example
 `--driver-cmd "java -cp build/classes/java/main:quint-connector-0.1.0.jar CounterDriver"`.
+The current CLI does not start external drivers yet. Until
+[issue 8](https://github.com/j5ik2o/quint-connector/issues/8) is done, a
+pass of `quint-connector` says nothing about a Java driver.
 
 [`ValuesDriver`](src/test/java/io/github/j5ik2o/quint/connector/conformance/ValuesDriver.java)
 is a complete example that uses every value type and a pick in `init`.

@@ -18,6 +18,7 @@ final class ChildDriver implements AutoCloseable {
 
   private final Process process;
   private final Path stderr;
+  private volatile boolean timedOut;
 
   ChildDriver(List<String> jvmOptions, Class<?> main, String... arguments) throws IOException {
     List<String> command = new ArrayList<>();
@@ -28,7 +29,11 @@ final class ChildDriver implements AutoCloseable {
     stderr = Files.createTempFile("driver", ".stderr");
     process = new ProcessBuilder(command).redirectError(stderr.toFile()).start();
     CompletableFuture.delayedExecutor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-        .execute(process::destroyForcibly);
+        .execute(
+            () -> {
+              timedOut = process.isAlive();
+              process.destroyForcibly();
+            });
   }
 
   /** Sends one request, and waits for its reply before it returns. */
@@ -54,6 +59,9 @@ final class ChildDriver implements AutoCloseable {
   String remainingOutput() throws IOException, InterruptedException {
     String rest = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     process.waitFor();
+    if (timedOut) {
+      throw new IOException("the driver did not end in " + TIMEOUT_SECONDS + " seconds");
+    }
     return rest;
   }
 

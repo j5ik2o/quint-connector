@@ -45,31 +45,42 @@ public final class DriverProcess {
 
   static int serve(Session session, InputStream in, OutputStream out, PrintStream log)
       throws IOException {
-    InputStream requests = new BufferedInputStream(in);
+    try {
+      return answerRequests(session, new BufferedInputStream(in), out, log);
+    } finally {
+      release(session, log);
+    }
+  }
+
+  private static int answerRequests(
+      Session session, InputStream requests, OutputStream replies, PrintStream log)
+      throws IOException {
     while (true) {
       byte[] line = readLine(requests);
       if (line == null) {
         log.println("quint-connector: the requests ended without shutdown");
-        closeAfterFailure(session, log);
         return 1;
       }
-      boolean succeeded = false;
       boolean last = false;
+      boolean failed = false;
       byte[] reply;
       try {
         Request request = Request.parse(line);
         last = request instanceof Request.Shutdown;
         reply = encode(session.handle(request));
-        succeeded = true;
       } catch (Throwable failure) {
         failure.printStackTrace(log);
-        closeAfterFailure(session, log);
+        failed = true;
         reply = errorReply(failure);
       }
-      out.write(reply);
-      out.flush();
+      replies.write(reply);
+      replies.flush();
+      if (failed) {
+        // The release can block, so it comes after the reply that names the first failure.
+        release(session, log);
+      }
       if (last) {
-        return succeeded ? 0 : 1;
+        return failed ? 1 : 0;
       }
     }
   }
@@ -87,7 +98,7 @@ public final class DriverProcess {
     return line.toByteArray();
   }
 
-  private static void closeAfterFailure(Session session, PrintStream log) {
+  private static void release(Session session, PrintStream log) {
     try {
       session.close();
     } catch (Throwable failure) {

@@ -3,11 +3,13 @@ package io.github.j5ik2o.quint.connector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -44,17 +46,21 @@ class DriverProcessTest {
   }
 
   private static Result serve(DriverFactory factory, byte[] input) {
-    DriverConfig config = new DriverConfig(List.of("total"), List.of("Add"));
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    PrintStream log = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
     try {
-      int exitCode =
-          DriverProcess.serve(
-              new Session(config, factory), new ByteArrayInputStream(input), out, log);
+      int exitCode = serve(factory, input, out);
       return new Result(out.toString(StandardCharsets.UTF_8).lines().toList(), exitCode);
     } catch (IOException e) {
       throw new AssertionError(e);
     }
+  }
+
+  private static int serve(DriverFactory factory, byte[] input, OutputStream out)
+      throws IOException {
+    DriverConfig config = new DriverConfig(List.of("total"), List.of("Add"));
+    PrintStream log = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+    return DriverProcess.serve(
+        new Session(config, factory), new ByteArrayInputStream(input), out, log);
   }
 
   private static void assertError(String reply) {
@@ -320,5 +326,44 @@ class DriverProcessTest {
     assertEquals("{\"ok\": false, \"error\": \"still in use\"}", result.last());
     assertFalse(result.exitCode() == 0);
     assertError(serve(factory, HELLO, INIT, INIT).last());
+  }
+
+  @Test
+  void theErrorReplyIsSentBeforeTheDriverIsReleased() throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    List<String> sentBeforeRelease = new ArrayList<>();
+    DriverFactory factory =
+        picks ->
+            new Steps() {
+              @Override
+              public void step(String action, Picks picks) {
+                throw new IllegalStateException("first failure");
+              }
+
+              @Override
+              public void close() {
+                sentBeforeRelease.add(out.toString(StandardCharsets.UTF_8));
+              }
+            };
+    serve(factory, String.join("\n", HELLO, INIT, STEP, "").getBytes(StandardCharsets.UTF_8), out);
+    assertEquals(1, sentBeforeRelease.size());
+    assertTrue(sentBeforeRelease.get(0).contains("first failure"));
+  }
+
+  @Test
+  void aBrokenPipeReleasesTheDriver() {
+    Steps driver = new Steps();
+    OutputStream broken =
+        new OutputStream() {
+          @Override
+          public void write(int b) throws IOException {
+            if (driver.total > 0) {
+              throw new IOException("broken pipe");
+            }
+          }
+        };
+    byte[] input = String.join("\n", HELLO, INIT, STEP, "").getBytes(StandardCharsets.UTF_8);
+    assertThrows(IOException.class, () -> serve(picks -> driver, input, broken));
+    assertTrue(driver.closed);
   }
 }
