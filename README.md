@@ -11,7 +11,7 @@ Rust-only MBT framework by Informal Systems
 (https://github.com/quint-co/quint-connect). quint-connector is a
 separate project: one Rust core plus thin per-language adapters, so
 the same Quint specification can be replayed against Rust, Java, C#,
-TypeScript, JavaScript, C, and Flutter implementations.
+TypeScript, JavaScript, C, Go, and Flutter implementations.
 
 ## The idea
 
@@ -59,6 +59,7 @@ quint-connector/
     csharp/              # C# library for drivers, and an xUnit helper
     typescript/          # TypeScript and JavaScript library for drivers, and a test helper
     c/                   # C library for drivers, and a CTest helper
+    go/                  # Go library for drivers, and a helper for go test
   release/               # scripts that build and check the packages, see RELEASING.md
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
@@ -69,6 +70,7 @@ quint-connector/
   examples/csharp/       # the inventory sample in C#
   examples/typescript/   # the inventory sample in TypeScript
   examples/c/            # the inventory sample in C
+  examples/go/           # the inventory sample in Go
   examples/device-cloud/ # a C device and a Java server, tested together
 ```
 
@@ -134,6 +136,7 @@ a driver, and reading a failure. Copy the implementation in your language:
 - [C#](examples/csharp/README.md), with xUnit
 - [TypeScript](examples/typescript/README.md), with Vitest
 - [C](examples/c/README.md), with CTest
+- [Go](examples/go/README.md), with `go test`
 
 The [device and server sample](examples/device-cloud/README.md) goes one step
 further. One driver controls a C program and a Java server that exchange JSON
