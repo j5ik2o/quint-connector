@@ -10,7 +10,9 @@ pub fn cancel(inventory: &mut Inventory, id: &str) -> Result<(), Rejection> {
     return Err(Rejection::ReservationClosed);
   }
   reservation.status = ReservationStatus::Cancelled;
-  let stock = inventory.stock.get_mut(&reservation.product).expect("a reservation always refers to received stock");
+  let Some(stock) = inventory.stock.get_mut(&reservation.product) else {
+    panic!("a reservation always refers to received stock");
+  };
   stock.available += u64::from(reservation.quantity.get());
   Ok(())
 }

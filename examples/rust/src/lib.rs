@@ -131,7 +131,9 @@ impl Inventory {
     if reservation.status != ReservationStatus::Open {
       return Err(Rejection::ReservationClosed);
     }
-    let stock = self.stock.get_mut(&reservation.product).expect("a reservation always refers to received stock");
+    let Some(stock) = self.stock.get_mut(&reservation.product) else {
+      panic!("a reservation always refers to received stock");
+    };
     Ok((reservation, stock))
   }
 }
