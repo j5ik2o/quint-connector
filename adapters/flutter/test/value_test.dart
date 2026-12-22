@@ -30,6 +30,18 @@ void main() {
         const QuintString('\u00a0\u200b\u{e000}'),
         r'"\u{a0}\u{200b}\u{e000}"',
       ),
+      ('"\u00e9 e\u0301"', const QuintString('\u00e9 e\u0301'), '"\u00e9 e\\u{301}"'),
+      (
+        '"\u0bca \u0bc6\u0bbe"',
+        const QuintString('\u0bca \u0bc6\u0bbe'),
+        '"\u0bca \u0bc6\\u{bbe}"',
+      ),
+      (
+        '"\u2764\ufe0f a\u20dd \u3164"',
+        const QuintString('\u2764\ufe0f a\u20dd \u3164'),
+        '"\u2764\\u{fe0f} a\\u{20dd} \\u{3164}"',
+      ),
+      ('"\uff76\uff9e"', const QuintString('\uff76\uff9e'), '"\uff76\uff9e"'),
       ('[]', QuintList(const []), '[]'),
       ('{"#tup": []}', QuintTuple(const []), '()'),
       (

@@ -357,10 +357,17 @@ const ESCAPES: Readonly<Record<string, string>> = {
   "\0": "\\0",
 };
 
-/** Two texts that differ only in an invisible character must not look the same. */
+/**
+ * Two texts that differ only in an invisible character, or in a mark that joins the character before it, must not look
+ * the same. The first four letters in the pattern are Hangul letters without a shape. The last two are the voice marks
+ * of halfwidth Katakana, which the core shows, because they have a shape of their own.
+ */
 export function quote(text: string): string {
-  const escaped = text.replace(/["\\]|(?! )[\p{C}\p{Z}]/gu, (character) => {
-    return ESCAPES[character] ?? `\\u{${character.codePointAt(0)?.toString(16)}}`;
-  });
+  const escaped = text.replace(
+    /["\\\u115f\u1160\u3164\uffa0]|(?![ \uff9e\uff9f])[\p{C}\p{Z}\p{Grapheme_Extend}]/gu,
+    (character) => {
+      return ESCAPES[character] ?? `\\u{${character.codePointAt(0)?.toString(16)}}`;
+    },
+  );
   return `"${escaped}"`;
 }
