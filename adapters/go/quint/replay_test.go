@@ -31,7 +31,12 @@ func runFakeProgram() {
 	case fake == "child":
 		fmt.Println("noise from a child")
 	case fake == "sleep":
-		time.Sleep(30 * time.Second)
+		// This ends when the test closes the connection, or ends itself. It never closes its own side, so that the
+		// test can see the end of the process.
+		if connection, err := net.Dial("tcp", os.Getenv(addressVariable)); err == nil {
+			connection.SetReadDeadline(time.Now().Add(30 * time.Second))
+			connection.Read(make([]byte, 1))
+		}
 	case isVersion && fake == "old":
 		fmt.Println("quint-connector 0.0.1 (Quint 0.35.0)")
 	case isVersion && fake == "unknown":
@@ -205,7 +210,10 @@ func TestTheProgramRejectsAWrongSetting(t *testing.T) {
 	t.Parallel()
 	replay := counterReplay("")
 	replay.StepTimeout = -time.Second
-	expectText(t, failureOf(t, mustPass(replay)), "stopped before it could replay a trace", "step-timeout-ms")
+	// The program ends at once here, both for its version and for the setting. That must never look like a failed start.
+	for range 50 {
+		expectText(t, failureOf(t, mustPass(replay)), "stopped before it could replay a trace", "step-timeout-ms")
+	}
 }
 
 func TestMissingTracesAreAFailure(t *testing.T) {

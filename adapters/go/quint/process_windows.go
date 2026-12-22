@@ -4,6 +4,7 @@ package quint
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -13,7 +14,9 @@ import (
 const (
 	extendedLimitInformation = 9
 	killOnJobClose           = 0x2000
+	createSuspended          = 0x0004
 	processSetQuota          = 0x0100
+	processSuspendResume     = 0x0800
 )
 
 var (
@@ -22,6 +25,8 @@ var (
 	assignProcessToJobObject = kernel32.NewProc("AssignProcessToJobObject")
 	setInformationJobObject  = kernel32.NewProc("SetInformationJobObject")
 	terminateJobObject       = kernel32.NewProc("TerminateJobObject")
+	// ResumeThread needs the handle of the first thread, which os/exec closes.
+	ntResumeProcess = syscall.NewLazyDLL("ntdll.dll").NewProc("NtResumeProcess")
 )
 
 // jobLimits is JOBOBJECT_EXTENDED_LIMIT_INFORMATION.
@@ -54,14 +59,16 @@ func startTree(command *exec.Cmd) (release func(completed bool), err error) {
 		return nil, err
 	}
 	command.Cancel = func() error {
-		// The program can still be outside the job.
+		// The program can still be outside the job, and suspended.
 		terminateJobObject.Call(uintptr(job), 1)
 		return command.Process.Kill()
 	}
+	// A program that runs before it is in the job can end first, or start the driver outside the job.
+	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createSuspended}
 	if err := command.Start(); err != nil {
 		return nil, err
 	}
-	if err := assign(job, command.Process.Pid); err != nil {
+	if err := resumeIn(job, command.Process.Pid); err != nil {
 		command.Process.Kill()
 		command.Wait()
 		return nil, err
@@ -75,14 +82,18 @@ func startTree(command *exec.Cmd) (release func(completed bool), err error) {
 	}, nil
 }
 
-func assign(job syscall.Handle, pid int) error {
-	process, err := syscall.OpenProcess(processSetQuota|syscall.PROCESS_TERMINATE, false, uint32(pid))
+// resumeIn puts the suspended process in the job, and then lets it run.
+func resumeIn(job syscall.Handle, pid int) error {
+	process, err := syscall.OpenProcess(processSetQuota|processSuspendResume|syscall.PROCESS_TERMINATE, false, uint32(pid))
 	if err != nil {
 		return os.NewSyscallError("OpenProcess", err)
 	}
 	defer syscall.CloseHandle(process)
 	if succeeded, _, err := assignProcessToJobObject.Call(uintptr(job), uintptr(process)); succeeded == 0 {
 		return os.NewSyscallError("AssignProcessToJobObject", err)
+	}
+	if status, _, _ := ntResumeProcess.Call(uintptr(process)); status != 0 {
+		return fmt.Errorf("NtResumeProcess: status %#x", uint32(status))
 	}
 	return nil
 }

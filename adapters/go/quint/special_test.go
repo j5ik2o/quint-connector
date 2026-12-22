@@ -135,11 +135,34 @@ func TestOutputOfTheImplementationDoesNotReachTheProgram(t *testing.T) {
 }
 
 func TestDriverCanLeaveAProcessBehind(t *testing.T) {
-	t.Parallel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	t.Setenv(addressVariable, listener.Addr().String())
 	start := time.Now()
 	quint.ReplayFile{Driver: quint.TestBinary("leave-a-process"), Traces: []string{writeTrace(t)}}.MustPass(t)
 	if elapsed := time.Since(start); elapsed > 25*time.Second {
 		t.Errorf("the replay waited %v for a process that it does not own", elapsed)
+	}
+	listener.(*net.TCPListener).SetDeadline(time.Now().Add(10 * time.Second))
+	for range 2 {
+		left, err := listener.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer left.Close()
+		left.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+		if _, err := left.Read(make([]byte, 1)); !os.IsTimeout(err) {
+			t.Errorf("the replay ended a process that the driver left behind: %v", err)
+		}
+		// On Windows, go test fails if a process still uses the test binary at the end.
+		left.(*net.TCPConn).CloseWrite()
+		left.SetReadDeadline(time.Now().Add(10 * time.Second))
+		if _, err := left.Read(make([]byte, 1)); os.IsTimeout(err) {
+			t.Error("the process that the driver left behind does not end")
+		}
 	}
 }
 
