@@ -32,9 +32,15 @@ pub enum TraceError {
   /// The document is not a usable ITF trace, so there is nothing to
   /// replay.
   Document(ItfError),
-  /// One state cannot be read. `action` is the action of that state, when
-  /// it is known.
-  State { step_index: usize, action: Option<String>, reason: ItfError },
+  /// One state cannot be read.
+  State {
+    /// Index of the unreadable state.
+    step_index: usize,
+    /// The action of that state, when known.
+    action: Option<String>,
+    /// Why the state is unreadable.
+    reason: ItfError,
+  },
 }
 
 impl fmt::Display for TraceError {
@@ -57,6 +63,11 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ItfError> {
 
 /// Decode one JSON value into a canonical Quint value, following
 /// `spec/itf.md` §3.
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when the JSON value, or a value inside it, does
+/// not match a decoding rule.
 pub fn decode_value(json: &Json) -> Result<QuintValue, ItfError> {
   match json {
     | Json::Bool(b) => Ok(QuintValue::Bool(*b)),
@@ -90,9 +101,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #bigint object must have exactly one key");
     }
-    let text = match tagged {
-      | Json::String(s) => s,
-      | _ => return err("#bigint value must be a string"),
+    let Json::String(text) = tagged else {
+      return err("#bigint value must be a string");
     };
     return match decode_integer(text) {
       | Some(n) => Ok(QuintValue::Int(n)),
@@ -103,9 +113,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #tup object must have exactly one key");
     }
-    let items = match items {
-      | Json::Array(items) => items,
-      | _ => return err("#tup value must be an array"),
+    let Json::Array(items) = items else {
+      return err("#tup value must be an array");
     };
     return Ok(QuintValue::Tup(decode_items(items)?));
   }
@@ -113,9 +122,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #set object must have exactly one key");
     }
-    let items = match items {
-      | Json::Array(items) => items,
-      | _ => return err("#set value must be an array"),
+    let Json::Array(items) = items else {
+      return err("#set value must be an array");
     };
     let mut set = BTreeSet::new();
     for item in items {
@@ -130,9 +138,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #map object must have exactly one key");
     }
-    let pairs = match pairs {
-      | Json::Array(pairs) => pairs,
-      | _ => return err("#map value must be an array of pairs"),
+    let Json::Array(pairs) = pairs else {
+      return err("#map value must be an array of pairs");
     };
     let mut map = BTreeMap::new();
     for pair in pairs {
@@ -199,6 +206,11 @@ pub fn encode_fields(fields: &BTreeMap<String, QuintValue>) -> Json {
 
 /// Decode a JSON object of named values, such as picks or a state. A name
 /// can be `tag`, unlike a field of a record, but it cannot start with `#`.
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when a value does not decode, or when a name
+/// starts with `#`.
 pub fn decode_fields(fields: &serde_json::Map<String, Json>) -> Result<BTreeMap<String, QuintValue>, ItfError> {
   fields
     .iter()
@@ -258,6 +270,11 @@ pub struct ItfTrace {
 /// has unusable `#meta`, or has a state without its `mbt::` metadata is
 /// unreadable. A trace without states parses, and the replay rejects it
 /// with `EmptyTrace`.
+///
+/// # Errors
+///
+/// Returns a [`TraceError`] that tells whether the whole document or one
+/// state is unreadable.
 pub fn parse_trace(text: &str) -> Result<ItfTrace, TraceError> {
   let (source, states_json) = parse_document(text).map_err(TraceError::Document)?;
   let states = states_json.iter().enumerate().map(|(position, state)| decode_state(state, position));
@@ -266,9 +283,8 @@ pub fn parse_trace(text: &str) -> Result<ItfTrace, TraceError> {
 
 fn parse_document(text: &str) -> Result<(Option<String>, Vec<Json>), ItfError> {
   let mut json = parse_json(text).map_err(|e| ItfError(format!("trace is not valid JSON: {e}")))?;
-  let top = match &mut json {
-    | Json::Object(top) => top,
-    | _ => return err("an ITF trace must be a JSON object"),
+  let Json::Object(top) = &mut json else {
+    return err("an ITF trace must be a JSON object");
   };
   let source = match top.get("#meta") {
     | None => None,

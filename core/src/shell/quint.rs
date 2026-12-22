@@ -30,6 +30,11 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
 }
 
 /// Run `quint --version` and return the version string.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when Quint cannot be run, fails, or prints
+/// nothing.
 pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
   let output = Command::new(quint_bin)
     .arg("--version")
@@ -50,6 +55,11 @@ pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
 }
 
 /// Check that the Quint on `PATH` is exactly the pinned version.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when the version cannot be read or is not the
+/// pinned one.
 pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
   let version = quint_version(quint_bin)?;
   if version != PINNED_QUINT_VERSION {
@@ -65,13 +75,21 @@ pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
 /// `clippy::too_many_arguments`).
 #[derive(Clone, Debug)]
 pub struct GenerateTracesArgs<'a> {
+  /// The Quint executable: a name on `PATH` or a path.
   pub quint_bin: &'a str,
+  /// The Quint specification file.
   pub spec_path: &'a Path,
+  /// The module to run (`--main`).
   pub main_module: &'a str,
+  /// The seed, as a hex string (`--seed`).
   pub seed: &'a str,
+  /// How many runs Quint tries (`--max-samples`).
   pub max_samples: u32,
+  /// The maximum number of steps in one run (`--max-steps`).
   pub max_steps: u32,
+  /// How many traces Quint must write (`--n-traces`).
   pub n_traces: u32,
+  /// The directory for the trace files. Created if it does not exist.
   pub out_dir: &'a Path,
 }
 
@@ -82,6 +100,12 @@ pub struct GenerateTracesArgs<'a> {
 /// `trace_{seq}.itf.json` when `--out-itf` ends in `{seq}`; this
 /// function passes exactly that pattern and collects the files it
 /// finds afterwards, sorted by `{seq}`.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when the Quint version is not the pinned one,
+/// when the directory cannot be created or read, when Quint fails, or when
+/// the number of traces is not `n_traces`.
 pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, ShellError> {
   let quint_bin = args.quint_bin;
   let spec_path = args.spec_path;

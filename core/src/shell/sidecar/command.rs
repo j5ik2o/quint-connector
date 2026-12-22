@@ -5,7 +5,9 @@ use std::str::FromStr;
 /// A program and its arguments.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DriverCommand {
+  /// The program: a name on `PATH` or a path.
   pub program: String,
+  /// The arguments, without the program.
   pub args: Vec<String>,
 }
 

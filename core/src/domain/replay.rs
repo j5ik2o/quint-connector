@@ -26,6 +26,11 @@ pub struct Config {
 impl Config {
   /// Validate the config. Returns an error for an empty comparison
   /// scope or an empty action table.
+  ///
+  /// # Errors
+  ///
+  /// Returns [`ReplayError::InvalidConfig`] for an empty comparison scope or
+  /// an empty action table.
   pub fn validate(&self) -> Result<(), ReplayError> {
     if self.compare_fields.is_empty() {
       return Err(ReplayError::InvalidConfig(
@@ -83,8 +88,11 @@ impl fmt::Display for Divergence {
 /// Which side of a comparison lacks a field of the comparison scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MissingFrom {
+  /// Only the specification state lacks the field.
   Specification,
+  /// Only the implementation state lacks the field.
   Implementation,
+  /// Both states lack the field.
   Both,
 }
 
@@ -120,20 +128,54 @@ impl fmt::Display for Position {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplayError {
   /// The trace has zero states.
-  EmptyTrace { trace_index: usize },
+  EmptyTrace {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+  },
   /// The config is invalid (e.g. an empty comparison scope).
   InvalidConfig(String),
-  /// A state of the trace cannot be read. `action` is its action, when
-  /// known.
-  UnreadableStep { trace_index: usize, step_index: usize, action: Option<String>, reason: String },
+  /// A state of the trace cannot be read.
+  UnreadableStep {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the unreadable step.
+    step_index: usize,
+    /// The action of the step, when known.
+    action: Option<String>,
+    /// Why the step is unreadable.
+    reason: String,
+  },
   /// A step names an action the driver does not know.
-  UnknownAction { trace_index: usize, step_index: usize, action: String },
-  /// The driver failed. `position` is `None` when the failure belongs to
-  /// no state, for example when a driver process does not start.
-  DriverError { position: Option<Position>, reason: String },
+  UnknownAction {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the step with the unknown action.
+    step_index: usize,
+    /// The action that the driver does not know.
+    action: String,
+  },
+  /// The driver failed.
+  DriverError {
+    /// The state that failed. `None` when the failure belongs to no state,
+    /// for example when a driver process does not start.
+    position: Option<Position>,
+    /// The error that the driver reported.
+    reason: String,
+  },
   /// A field of the comparison scope is missing, so it cannot be
   /// compared. Missing from both sides is a failure too, never a match.
-  MissingField { trace_index: usize, step_index: usize, action: String, field: String, missing_from: MissingFrom },
+  MissingField {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the step whose states lack the field.
+    step_index: usize,
+    /// The action at that step.
+    action: String,
+    /// The missing field.
+    field: String,
+    /// Which side lacks the field.
+    missing_from: MissingFrom,
+  },
   /// The implementation state diverged from the specification state.
   /// Boxed: the payload holds two arbitrary-precision values, so
   /// the unboxed variant would make every `Result<_, ReplayError>`
@@ -173,6 +215,10 @@ impl std::error::Error for ReplayError {}
 impl ReplayError {
   /// The failure for a trace that could not be parsed. A document that is
   /// not a trace has no state to report, so it stays an error of its own.
+  ///
+  /// # Errors
+  ///
+  /// Returns `error` itself when it belongs to the document, not to a state.
   pub fn from_trace_error(trace_index: usize, error: TraceError) -> Result<Self, TraceError> {
     match error {
       | TraceError::State { step_index, action, reason } => {
@@ -205,9 +251,17 @@ pub struct ReplayOutcome {
 /// field by field.
 pub trait State<D>: Sized + PartialEq {
   /// Build the state from the driver (the implementation side).
+  ///
+  /// # Errors
+  ///
+  /// Returns the reason when the implementation state cannot be projected.
   fn from_driver(driver: &D) -> Result<Self, String>;
   /// Build the state from the specification side: `value` is the
   /// decoded specification state record for one step.
+  ///
+  /// # Errors
+  ///
+  /// Returns the reason when `value` does not have the expected shape.
   fn from_spec(value: &QuintValue) -> Result<Self, String>;
   /// The value of one compared field. `None` means that this state
   /// has no such field, which fails the replay.
@@ -223,15 +277,29 @@ pub trait Driver: Sized {
   /// Initialise the implementation (the trace's initial state).
   /// `picks` are the nondet picks of state 0, in the same shape as
   /// [`Step::picks`]: a binding `init` did not use is `None`.
+  ///
+  /// # Errors
+  ///
+  /// Returns the reason when the implementation cannot be initialised.
   fn init(&mut self, picks: &BTreeMap<String, QuintValue>) -> Result<(), String>;
   /// Execute one step: the action named in `step.action`, with the
   /// nondet picks in `step.picks`.
+  ///
+  /// # Errors
+  ///
+  /// Returns the reason when the step cannot be executed. A rejection that
+  /// the specification models is an answer to compare, not an error.
   fn step(&mut self, step: &Step) -> Result<(), String>;
 }
 
 /// Compare one actual state against one expected state, restricted to
 /// the comparison scope, in scope order. Fails at the first field that
 /// diverges or is missing. Pure: no I/O, no driver calls.
+///
+/// # Errors
+///
+/// Returns [`ReplayError::Divergence`] when a field has two different
+/// values, and [`ReplayError::MissingField`] when a side lacks it.
 pub fn compare_states<D, S>(
   trace_index: usize,
   step_index: usize,
@@ -302,7 +370,11 @@ fn check_state<D: Driver>(
 }
 
 /// Build the [`Step`]s of a trace (states 1..n) without running any
-/// driver. Fails closed on an unknown action or an unreadable step.
+/// driver. Fails closed on an unreadable step.
+///
+/// # Errors
+///
+/// Returns [`ReplayError::UnreadableStep`] when a step has no action.
 pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, ReplayError> {
   let mut steps = Vec::with_capacity(trace.states.len().saturating_sub(1));
   for (i, state) in trace.states.iter().enumerate().skip(1) {
@@ -333,6 +405,12 @@ pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, Repla
 /// present on both sides, and no step to diverge.
 /// The first failure stops the replay and is reported; later
 /// steps are not checked.
+///
+/// # Errors
+///
+/// Returns the first failure: an invalid config, an empty trace, an
+/// unreadable step, an unknown action, a driver error, a missing field, or
+/// a divergence.
 pub fn replay_trace<D>(
   trace: &ItfTrace,
   driver: &mut D,

@@ -25,6 +25,7 @@ use std::time::Duration;
 /// How to run the driver process.
 #[derive(Clone, Debug)]
 pub struct SidecarOptions {
+  /// The driver program and its arguments.
   pub command: DriverCommand,
   /// Limit for `hello`, and for each `init`.
   pub init_timeout: Duration,
@@ -37,6 +38,7 @@ pub struct SidecarOptions {
 /// Why a run failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunFailure {
+  /// The first failure of the run.
   pub error: ReplayError,
   /// What went wrong while the driver was stopped after `error`.
   pub cleanup: Option<String>,
@@ -50,6 +52,11 @@ impl From<ReplayError> for RunFailure {
 
 /// Replay `traces` in order, and stop at the first failure. No driver
 /// process is left when this function returns.
+///
+/// # Errors
+///
+/// Returns the first failure of the replay or of the driver process. An
+/// empty list of traces is a failure too.
 pub fn replay_traces(traces: &[ItfTrace], options: &SidecarOptions) -> Result<Vec<ReplayOutcome>, RunFailure> {
   if traces.is_empty() {
     return Err(ReplayError::InvalidConfig("there is no trace to replay".to_string()).into());

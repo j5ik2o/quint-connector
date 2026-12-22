@@ -13,14 +13,29 @@
 //! - `requests` has one line for each request that the driver read;
 //! - `alive-*` is locked by one process as long as that process lives.
 
+#![deny(
+  missing_docs,
+  clippy::missing_safety_doc,
+  clippy::missing_errors_doc,
+  clippy::missing_panics_doc,
+  clippy::doc_markdown,
+  clippy::empty_docs,
+  clippy::doc_lazy_continuation,
+  clippy::suspicious_doc_comments,
+  clippy::needless_doctest_main
+)]
+#![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
+#![cfg_attr(not(test), deny(clippy::expect_used))]
+
 #[expect(dead_code, reason = "this driver has a request loop of its own")]
 mod serve;
 
 use counter_example::CounterDriver;
 use quint_connector_core::domain::json::parse_json;
 use serde_json::{json, Value as Json};
+use std::error::Error;
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{BufRead, Write};
+use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{exit, Command, Stdio};
 use std::thread::sleep;
@@ -31,16 +46,15 @@ fn hang() -> ! {
   exit(0)
 }
 
-fn lock_alive(dir: &Path, name: &str) -> File {
-  let file = File::create(dir.join(name)).unwrap();
-  file.lock().unwrap();
-  file
+fn lock_alive(dir: &Path, name: &str) -> io::Result<File> {
+  let file = File::create(dir.join(name))?;
+  file.lock()?;
+  Ok(file)
 }
 
-/// Start a process that outlives this driver.
-#[expect(clippy::zombie_processes, reason = "the child must outlive this driver")]
-fn spawn_child(dir: &Path, stdout: Stdio) {
-  Command::new(std::env::current_exe().unwrap()).arg("child").stdout(stdout).spawn().unwrap();
+/// Start a process that outlives this driver, so nothing waits for it.
+fn spawn_child(dir: &Path, stdout: Stdio) -> io::Result<()> {
+  Command::new(std::env::current_exe()?).arg("child").stdout(stdout).spawn()?;
   let is_alive = || match File::open(dir.join("alive-child")) {
     | Ok(file) => matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
     | Err(_) => false,
@@ -48,84 +62,92 @@ fn spawn_child(dir: &Path, stdout: Stdio) {
   while !is_alive() {
     sleep(Duration::from_millis(5));
   }
+  Ok(())
 }
 
-fn request_name(request: &Json) -> String {
-  let op = request["op"].as_str().unwrap();
-  match op {
+fn request_name(request: &Json) -> Option<String> {
+  let op = request["op"].as_str()?;
+  Some(match op {
     | "init" => format!("init:{}", request["trace_index"]),
     | "step" => format!("step:{}:{}", request["trace_index"], request["step_index"]),
     | _ => op.to_string(),
-  }
+  })
 }
 
 fn main() {
-  let dir = PathBuf::from(std::env::var_os("FAULTY_DRIVER_DIR").expect("FAULTY_DRIVER_DIR"));
+  // Only the requested fault may end this driver in another way.
+  if let Err(e) = run() {
+    panic!("the faulty driver itself failed: {e}");
+  }
+}
+
+fn run() -> Result<(), Box<dyn Error>> {
+  let dir = PathBuf::from(std::env::var_os("FAULTY_DRIVER_DIR").ok_or("FAULTY_DRIVER_DIR is not set")?);
   let args: Vec<String> = std::env::args().skip(1).collect();
   if args == ["child"] {
-    let _alive = lock_alive(&dir, "alive-child");
+    let _alive = lock_alive(&dir, "alive-child")?;
     hang();
   }
-  let _alive = lock_alive(&dir, "alive-driver");
+  let _alive = lock_alive(&dir, "alive-driver")?;
   let arg = |i: usize| args.get(i).map_or("", String::as_str);
   let (at, fault, text) = (arg(0), arg(1), arg(2));
 
-  let append = |name: &str| OpenOptions::new().create(true).append(true).open(dir.join(name)).unwrap();
-  writeln!(append("starts"), "start").unwrap();
-  let mut log = append("requests");
-  let mut stdout = std::io::stdout();
+  let append = |name: &str| OpenOptions::new().create(true).append(true).open(dir.join(name));
+  writeln!(append("starts")?, "start")?;
+  let mut log = append("requests")?;
+  let mut stdout = io::stdout();
   let mut write = |text: &str| {
-    stdout.write_all(text.as_bytes()).unwrap();
-    stdout.flush().unwrap();
+    stdout.write_all(text.as_bytes())?;
+    stdout.flush()
   };
   let (mut driver, config) = (CounterDriver::new(), CounterDriver::config());
-  for line in std::io::stdin().lock().lines() {
-    let request = parse_json(&line.unwrap()).unwrap();
-    let name = request_name(&request);
-    writeln!(log, "{name}").unwrap();
+  for line in io::stdin().lock().lines() {
+    let request = parse_json(&line?)?;
+    let name = request_name(&request).ok_or("a request without op")?;
+    writeln!(log, "{name}")?;
     let reply = serve::answer(&mut driver, &config, &request).unwrap_or_else(|e| json!({"ok": false, "error": e}));
     let reply = format!("{reply}\n");
     match if name == at { fault } else { "" } {
-      | "" => write(&reply),
-      | "reply" => write(&format!("{text}\n")),
+      | "" => write(&reply)?,
+      | "reply" => write(&format!("{text}\n"))?,
       | "unterminated" => {
-        write(text);
+        write(text)?;
         exit(0);
       },
-      | "extra" => write(&format!("{reply}{text}\n")),
-      | "crlf" => write(&reply.replace('\n', "\r\n")),
+      | "extra" => write(&format!("{reply}{text}\n"))?,
+      | "crlf" => write(&reply.replace('\n', "\r\n"))?,
       | "endless-line" => loop {
-        write(&"x".repeat(1 << 20));
+        write(&"x".repeat(1 << 20))?;
       },
-      | "exit" => exit(text.parse().unwrap()),
+      | "exit" => exit(text.parse()?),
       | "exit-after-reply" => {
-        write(&reply);
-        exit(text.parse().unwrap());
+        write(&reply)?;
+        exit(text.parse()?);
       },
       | "hang" => hang(),
       | "hang-after-reply" => {
-        write(&reply);
+        write(&reply)?;
         hang();
       },
       | "child" => {
-        spawn_child(&dir, Stdio::inherit());
-        write(&reply);
+        spawn_child(&dir, Stdio::inherit())?;
+        write(&reply)?;
       },
       | "quiet-child" => {
-        spawn_child(&dir, Stdio::null());
-        write(&reply);
+        spawn_child(&dir, Stdio::null())?;
+        write(&reply)?;
       },
       | "child-then-hang" => {
-        spawn_child(&dir, Stdio::inherit());
+        spawn_child(&dir, Stdio::inherit())?;
         hang();
       },
       | "child-then-exit" => {
-        spawn_child(&dir, Stdio::inherit());
+        spawn_child(&dir, Stdio::inherit())?;
         exit(3);
       },
       | "stderr" => {
         eprint!("{}", "a line of a very long log\n".repeat(100_000));
-        write(&reply);
+        write(&reply)?;
       },
       | other => panic!("unknown fault {other}"),
     }

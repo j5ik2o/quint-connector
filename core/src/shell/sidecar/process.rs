@@ -215,6 +215,10 @@ fn kill_all(child: &mut dyn ChildWrapper) {
 /// Ctrl-C in a terminal does not reach it.
 ///
 /// On Windows a driver shares the console and gets Ctrl-C itself.
+///
+/// # Errors
+///
+/// Returns an error when the signal handler cannot be installed.
 pub fn kill_drivers_on_signal() -> std::io::Result<()> {
   #[cfg(unix)]
   {
