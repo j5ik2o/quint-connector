@@ -168,7 +168,7 @@ static void test_order_of_requests(void) {
   expect_error("hello without a version", &(echo){0}, "{\"op\": \"hello\"}\n", 0, "protocol_version");
   expect_error("the version is a fraction", &(echo){0}, "{\"op\": \"hello\", \"protocol_version\": 1.0}\n", 0, "integer");
   expect_error("init before hello", &(echo){0}, INIT("0") "\n", 0, "hello");
-  expect_error("hello twice", &(echo){0}, HELLO "\n" HELLO "\n", 1, "hello");
+  expect_error("hello twice", &(echo){0}, HELLO "\n" HELLO "\n", 1, "not the first request");
   expect_error("step before init", &(echo){0}, HELLO "\n" STEP("1") "\n", 1, "init");
   expect_error("a trace is left out", &(echo){0}, HELLO "\n" INIT("0") "\n" INIT("2") "\n", 2, "trace 2");
 
@@ -182,6 +182,24 @@ static void test_order_of_requests(void) {
   reply = reply_to(&(echo){0}, requests, 2);
   check(strcmp(reply, OK) == 0, "shutdown after another version", reply);
   free(reply);
+}
+
+static void test_hello_cannot_follow_a_failure(void) {
+  static const char *const first[] = {"not json", "{\"op\": \"hello\"}", INIT("0")};
+  for (size_t i = 0; i < COUNT(first); i++) {
+    echo self = {0};
+    char requests[512];
+    snprintf(requests, sizeof requests, "%s\n%s\n%s\n%s\n", first[i], HELLO, INIT("0"), SHUTDOWN);
+    expect_error(first[i], &self, requests, 0, "");
+    expect_error(first[i], &self, requests, 1, "not the first request");
+    expect_error(first[i], &self, requests, 2, "before a successful hello");
+    check(self.inits == 0, first[i], "init ran");
+    exchange result = exchange_bytes(&self, requests, strlen(requests));
+    size_t length = strlen(result.replies);
+    check(length > strlen(OK) && strcmp(result.replies + length - strlen(OK), OK) == 0, first[i], result.replies);
+    check(result.exit_code == 0, first[i], "wrong exit code");
+    free(result.replies);
+  }
 }
 
 static void test_wrong_steps_do_not_reach_the_driver(void) {
@@ -582,6 +600,7 @@ static void test_accessors_reject_other_kinds(void) {
 
 int main(void) {
   test_order_of_requests();
+  test_hello_cannot_follow_a_failure();
   test_wrong_steps_do_not_reach_the_driver();
   test_malformed_requests();
   test_values_round_trip();

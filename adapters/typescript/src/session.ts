@@ -24,6 +24,8 @@ export class Session {
   readonly #init: InitDriver;
   readonly #log: Log;
   readonly #usedDrivers = new WeakSet<Driver>();
+  /** `hello` can only be the first request, also if that request failed. */
+  #awaitsHello = true;
   /** The version that the core named in `hello`. */
   #coreVersion: bigint | undefined;
   #lastTrace: bigint | undefined;
@@ -43,6 +45,7 @@ export class Session {
       return request.op === "shutdown" ? { line: reply, exitCode: 0 } : { line: reply };
     } catch (error) {
       this.#log(error);
+      this.#awaitsHello = false;
       await this.abandon();
       const reply = JSON.stringify({ ok: false, error: reasonOf(error) });
       return request?.op === "shutdown" ? { line: reply, exitCode: 1 } : { line: reply };
@@ -74,9 +77,10 @@ export class Session {
   }
 
   #hello(version: bigint): string {
-    if (this.#coreVersion !== undefined) {
-      throw new Error("hello was already answered");
+    if (!this.#awaitsHello) {
+      throw new Error("hello is not the first request");
     }
+    this.#awaitsHello = false;
     this.#coreVersion = version;
     return JSON.stringify({
       ok: true,

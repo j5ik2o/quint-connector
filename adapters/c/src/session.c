@@ -8,8 +8,8 @@
 
 typedef enum phase {
   AWAIT_HELLO,
-  /* The core speaks another version. Only `shutdown` can succeed. */
-  OTHER_VERSION,
+  /* The first request failed, or the core speaks another version. Only `shutdown` can succeed. */
+  AWAIT_SHUTDOWN,
   /* No trace is running: before the first `init`, or after a failure. */
   AWAIT_INIT,
   IN_TRACE
@@ -75,7 +75,7 @@ static void write_names(qc_context *context, qc_output *reply, const char *key, 
 static void answer_hello(session *s, qc_context *context, const qc_json *request, qc_output *reply) {
   static const char *const keys[] = {"op", "protocol_version", NULL};
   if (s->phase != AWAIT_HELLO) {
-    qc_fail(context, "hello was already answered");
+    qc_fail(context, "hello is not the first request");
     return;
   }
   const qc_json *version = qc_json_member(request, "protocol_version");
@@ -93,7 +93,7 @@ static void answer_hello(session *s, qc_context *context, const qc_json *request
   write_names(context, reply, "known_actions", s->driver->known_actions, s->driver->known_action_count);
   qc_write(context, reply, "}");
   if (!qc_failed(context)) {
-    s->phase = same_version ? AWAIT_INIT : OTHER_VERSION;
+    s->phase = same_version ? AWAIT_INIT : AWAIT_SHUTDOWN;
   }
 }
 
@@ -303,6 +303,9 @@ static int serve_request(session *s, FILE *requests, FILE *replies) {
     return 1;
   }
   if (failed) {
+    if (s->phase == AWAIT_HELLO) {
+      s->phase = AWAIT_SHUTDOWN;
+    }
     abandon_trace(s);
   }
   return is_last ? failed : -1;
