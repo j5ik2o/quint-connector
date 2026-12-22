@@ -94,6 +94,8 @@ jobs:
           jq -S .states "$RUNNER_TEMP/tag_fields.itf.json" | diff - <(jq -S .states core/tests/itf/tag_fields.itf.json)
       - name: Check the inventory sample specification and traces
         run: examples/inventory/check.sh
+      - name: Check the device and server sample specification and traces
+        run: examples/device-cloud/check.sh
       - name: Build the CLI
         run: cargo build --release --package quint-connector-cli --bins --examples
       - name: Replay with the built CLI
@@ -135,7 +137,7 @@ jobs:
       - name: Verify the Gradle wrapper
         run: |
           # The wrapper itself verifies the distribution (distributionSha256Sum).
-          for project in . ../../examples/java; do
+          for project in . ../../examples/java ../../examples/device-cloud; do
             wrapper="$project/gradle/wrapper/gradle-wrapper"
             url=$(sed -n 's/^distributionUrl=//p' "$wrapper.properties" | tr -d '\\')
             [[ "$url" =~ ^https://services\.gradle\.org/distributions/gradle-[0-9.]+-bin\.zip$ ]]
@@ -203,6 +205,47 @@ jobs:
         env:
           QUINT_CONNECTOR_CLI: ${{ github.workspace }}\target\debug\quint-connector.exe
         run: ./gradlew.bat check
+
+  device-cloud:
+    name: Device and server sample (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sanitizers: -fsanitize=address,undefined -fno-sanitize-recover=all
+          - os: macos-latest
+            sanitizers: -fsanitize=address,undefined -fno-sanitize-recover=all
+          # MSVC has no undefined-behaviour sanitizer.
+          - os: windows-latest
+            sanitizers: ""
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Put the CLI of this repository on PATH
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
+          cargo build --locked --package quint-connector-cli --bins
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - name: Build the meter and the server, and replay the traces
+        working-directory: examples/device-cloud
+        env:
+          CFLAGS: ${{ matrix.sanitizers }}
+        run: ./gradlew check
 
   flutter:
     name: Dart adapter (${{ matrix.os }})
