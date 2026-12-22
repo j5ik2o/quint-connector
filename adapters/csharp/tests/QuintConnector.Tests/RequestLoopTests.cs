@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace QuintConnector.Tests;
@@ -105,7 +106,12 @@ public class RequestLoopTests
         "{}",
         """{"value":true,"mbt::x":{"nested":{"#set":[]}}}""",
         """{"tag":"Some","value":{"tag":"None","value":{"#tup":[]}}}""",
-        """{"tag":"","value":{"tag":"x","value":{}}}""");
+        """{"tag":"","value":{"tag":"x","value":{}}}""",
+        """{"tag":"a"}""",
+        """{"tag":"a","other":{"#bigint":"1"}}""",
+        """{"tag":"a","value":true,"other":true}""",
+        """{"tag":true,"value":true}""",
+        """{"tag":{"tag":"a","value":true},"value":true}""");
 
     [Theory]
     [MemberData(nameof(Values))]
@@ -152,9 +158,8 @@ public class RequestLoopTests
     [InlineData("""{"a":true,"a":true}""")]
     [InlineData("""{"a":true,"\u0061":true}""")]
     [InlineData("""{"a":null}""")]
-    [InlineData("""{"tag":"A"}""")]
-    [InlineData("""{"tag":3,"value":true}""")]
-    [InlineData("""{"tag":"A","value":true,"x":true}""")]
+    [InlineData("""{"tag":"A","#x":true}""")]
+    [InlineData("""{"tag":"A","value":null}""")]
     [InlineData("\"\\ud800\"")]
     public void Value_that_is_not_in_the_encoding_is_an_error(string value)
     {
@@ -203,6 +208,9 @@ public class RequestLoopTests
     [InlineData("{}", "no pick 'p'")]
     [InlineData("""{"p":{"tag":"None","value":{"#tup":[]}}}""", "'p' is None")]
     [InlineData("""{"p":{"tag":"None","value":true}}""", "neither Some nor None")]
+    [InlineData("""{"p":{"tag":"None"}}""", "neither Some nor None")]
+    [InlineData("""{"p":{"tag":"Some"}}""", "neither Some nor None")]
+    [InlineData("""{"p":{"tag":"Some","value":true,"x":true}}""", "neither Some nor None")]
     [InlineData("""{"p":true}""", "neither Some nor None")]
     [InlineData("""{"p":null}""", "Null is not a Quint value")]
     public void Pick_that_the_action_needs_must_have_a_value(string picks, string error)
@@ -302,12 +310,44 @@ public class RequestLoopTests
     }
 
     [Fact]
-    public void Variable_can_have_the_name_tag_but_a_field_of_a_record_cannot()
+    public void Record_that_looks_like_a_variant_cannot_be_a_part_of_a_state()
     {
-        var (replies, _) = Run(_ => new TagDriver(true), Hello, Init(), Shutdown);
-        JsonAssert.Equal("""{"ok":true,"state":{"tag":true}}""", replies[1]);
-        (replies, _) = Run(_ => new TagDriver(new QuintRecord(("tag", true))), Hello, Init(), Shutdown);
-        AssertError("'tag'", replies[1]);
+        var ambiguous = new QuintRecord(("tag", "a"), ("value", true));
+        QuintValue[] holders =
+        [
+            ambiguous,
+            new QuintTuple(ambiguous),
+            new QuintList([ambiguous]),
+            new QuintSet([ambiguous]),
+            new QuintMap([(ambiguous, true)]),
+            new QuintMap([(true, ambiguous)]),
+            new QuintVariant("Some", ambiguous),
+            new QuintRecord(("a", ambiguous)),
+        ];
+        foreach (var holder in holders)
+        {
+            var (replies, _) = Run(_ => new EchoDriver { State = holder }, Hello, Init(), Shutdown);
+            AssertError("the same JSON as a variant", replies[1]);
+        }
+    }
+
+    [Fact]
+    public void Variables_can_have_the_names_tag_and_value()
+    {
+        var (replies, _) = Run(_ => new TagDriver(), Hello, Init(), Shutdown);
+        JsonAssert.Equal("""{"ok":true,"state":{"tag":"a","value":true}}""", replies[1]);
+    }
+
+    [Theory]
+    [InlineData("""{"tag":"Some"}""")]
+    [InlineData("""{"value":true}""")]
+    [InlineData("""{"tag":"Some","value":true,"x":true}""")]
+    public void Damaged_variant_is_a_record_and_differs_from_the_variant(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var damaged = ValueCodec.Read(document.RootElement);
+        Assert.IsType<QuintRecord>(damaged);
+        Assert.NotEqual<QuintValue>(new QuintVariant("Some", true), damaged);
     }
 
     private static string Init(string pick = "true", int trace = 0) =>
@@ -351,13 +391,13 @@ public class RequestLoopTests
         public QuintRecord Project() => new(("x", State));
     }
 
-    private sealed class TagDriver(QuintValue tag) : IDriver
+    private sealed class TagDriver : IDriver
     {
         public void Step(string action, Picks picks)
         {
         }
 
-        public QuintRecord Project() => new(("tag", tag));
+        public QuintRecord Project() => new(("tag", "a"), ("value", true));
     }
 
     private sealed class DisposableDriver(Action onDispose) : EchoDriver, IDisposable
