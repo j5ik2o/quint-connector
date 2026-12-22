@@ -54,6 +54,7 @@ quint-connector/
   cli/                   # the `quint-connector` binary (thin)
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
+    java/                # Java library for driver processes
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
@@ -185,7 +186,7 @@ diverged: expected 0, actual 1`.
 
 ## What is NOT in this phase
 
-- Java / C / Flutter adapters (Phase 2+). See `adapters/README.md` for
+- C / Flutter adapters (Phase 2+). See `adapters/README.md` for
   the adapters that exist.
 - Lean proofs (Phase 4 in the design doc). The Functional Core is
   written so it can be proved later; no Lean files are included yet.
