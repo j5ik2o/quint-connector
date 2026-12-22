@@ -287,3 +287,16 @@ fn scope_field_missing_from_one_side_fails_closed() {
   let err = replay_trace(&trace, &mut StartDriver::default(), &start_config(&["count"]), 2).unwrap_err();
   assert_eq!(err.to_string(), "trace 2 step 1 action Add: field count is missing from the specification state");
 }
+
+#[test]
+fn scope_field_that_the_projection_needs_is_reported_as_missing() {
+  let mut trace = parse_trace(include_str!("../../spec/conformance/counter_0.itf.json")).unwrap();
+  trace.states[1].state.clear();
+  let err = replay_trace(&trace, &mut CounterDriver::new(), &counter_config(), 2).unwrap_err();
+  assert_eq!(err.to_string(), "trace 2 step 1 action Decrement: field count is missing from the specification state");
+
+  // Present but of the wrong type: unreadable, not missing.
+  trace.states[1].state.insert("count".to_string(), QuintValue::Bool(true));
+  let err = replay_trace(&trace, &mut CounterDriver::new(), &counter_config(), 2).unwrap_err();
+  assert!(matches!(err, ReplayError::UnreadableStep { step_index: 1, .. }), "got: {err}");
+}

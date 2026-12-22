@@ -227,6 +227,36 @@ where
   Ok(())
 }
 
+/// Project both sides of one step and compare them.
+///
+/// A typed `from_spec` can reject a state that lacks a scope field
+/// before [`compare_states`] sees it. That is still a missing field, not
+/// an unreadable step.
+fn check_state<D: Driver>(
+  trace_index: usize,
+  step_index: usize,
+  action: &str,
+  spec_state: &BTreeMap<String, QuintValue>,
+  driver: &D,
+  config: &Config,
+) -> Result<(), ReplayError> {
+  let actual =
+    D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError { trace_index, step_index, reason })?;
+  let expected = D::State::from_spec(&QuintValue::Record(spec_state.clone())).map_err(|reason| {
+    match config.compare_fields.iter().find(|field| !spec_state.contains_key(*field)) {
+      | Some(field) => ReplayError::MissingField {
+        trace_index,
+        step_index,
+        action: action.to_string(),
+        field: field.clone(),
+        missing_from: if actual.field(field).is_some() { MissingFrom::Specification } else { MissingFrom::Both },
+      },
+      | None => ReplayError::UnreadableStep { trace_index, step_index, reason },
+    }
+  })?;
+  compare_states(trace_index, step_index, action, &actual, &expected, config)
+}
+
 /// Build the [`Step`]s of a trace (states 1..n) without running any
 /// driver. Fails closed on an unknown action or an unreadable step.
 pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, ReplayError> {
@@ -280,11 +310,7 @@ where
     });
   }
   driver.init(&initial.picks).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
-  let actual =
-    D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
-  let expected = D::State::from_spec(&QuintValue::Record(initial.state.clone()))
-    .map_err(|reason| ReplayError::UnreadableStep { trace_index, step_index: 0, reason })?;
-  compare_states(trace_index, 0, "init", &actual, &expected, config)?;
+  check_state(trace_index, 0, "init", &initial.state, driver, config)?;
 
   let steps = steps_of(trace, trace_index)?;
   for step in &steps {
@@ -292,14 +318,7 @@ where
       return Err(ReplayError::UnknownAction { trace_index, step_index: step.index, action: step.action.clone() });
     }
     driver.step(step).map_err(|reason| ReplayError::DriverError { trace_index, step_index: step.index, reason })?;
-    let actual = D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError {
-      trace_index,
-      step_index: step.index,
-      reason,
-    })?;
-    let expected = D::State::from_spec(&QuintValue::Record(step.expected_state.clone()))
-      .map_err(|reason| ReplayError::UnreadableStep { trace_index, step_index: step.index, reason })?;
-    compare_states(trace_index, step.index, &step.action, &actual, &expected, config)?;
+    check_state(trace_index, step.index, &step.action, &step.expected_state, driver, config)?;
   }
 
   Ok(ReplayOutcome { trace_index, steps_checked: steps.len() })
