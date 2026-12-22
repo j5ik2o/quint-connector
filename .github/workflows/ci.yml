@@ -22,6 +22,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Reject lint names that the toolchain does not know
+        run: |
+          # A wrong name in [workspace.lints] is only a warning, even with
+          # -D warnings, so a toolchain update could silently drop a lint.
+          cargo clippy --workspace --all-targets --color never -- -D warnings 2>&1 | tee "$RUNNER_TEMP/clippy.log"
+          if grep -E 'unknown lint|lint .* has been (renamed|removed)' "$RUNNER_TEMP/clippy.log"; then
+            echo "::error::[workspace.lints] names a lint that this toolchain does not know"
+            exit 1
+          fi
       - run: cargo test --workspace
 
   quint:
