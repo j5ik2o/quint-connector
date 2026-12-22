@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 package io.github.j5ik2o.quint.connector.junit;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -9,21 +10,29 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.j5ik2o.quint.connector.conformance.CounterDriver;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.opentest4j.AssertionFailedError;
 
@@ -106,6 +115,45 @@ class QuintReplayTest {
   }
 
   @Test
+  void anArgumentWithAWildcardReachesTheDriver() throws IOException {
+    for (String argument : List.of("*", "gradle?", "*.kts \\\"@\\", "*\n")) {
+      assertReachesTheDriver(argument, System.getProperty("java.class.path"));
+    }
+  }
+
+  @Test
+  void aLongClassPathReachesTheDriver() throws IOException {
+    // Longer than the limits of Windows, Linux and macOS.
+    String unused = (File.pathSeparator + directory.resolve("unused.jar")).repeat(15_000);
+    assertReachesTheDriver("done", System.getProperty("java.class.path") + unused);
+  }
+
+  private void assertReachesTheDriver(String argument, String classPath) throws IOException {
+    String mark = directory.getFileName().toString();
+    QuintReplay replay =
+        QuintReplay.withDriver(classPath, FaultyDriver.class, "throw", argument, "", mark);
+    ReplayFailedError error =
+        assertThrows(ReplayFailedError.class, () -> replay.replayFiles(TRACE));
+    assertEquals(Optional.of(argument), error.failure().reason());
+
+    Path temporary = Path.of(System.getProperty("java.io.tmpdir"));
+    try (DirectoryStream<Path> files = Files.newDirectoryStream(temporary, "quint-connector-*.args")) {
+      for (Path file : files) {
+        assertFalse(contains(file, mark), file.toString());
+      }
+    }
+  }
+
+  private static boolean contains(Path file, String text) throws IOException {
+    try {
+      return Files.readString(file, StandardCharsets.ISO_8859_1).contains(text);
+    } catch (NoSuchFileException e) {
+      // A test that runs at the same time deleted its file.
+      return false;
+    }
+  }
+
+  @Test
   void aLotOfOutputDoesNotBlockTheReplay() {
     ReplayFailedError error =
         assertThrows(
@@ -168,6 +216,22 @@ class QuintReplayTest {
           QuintReplay.withDriver(CounterDriver.class).executable(program).replayFiles(TRACE);
       assertEquals(1, pass.traces().size());
     }
+  }
+
+  /** A process that another thread starts inherits the file while it is written, for a short time. */
+  @Test
+  @EnabledOnOs(OS.LINUX)
+  void aProgramThatIsStillOpenForWritingRunsWhenItIsClosed() throws Exception {
+    Path connector = Path.of(System.getenv(Executable.VARIABLE));
+    Path program = directory.resolve(Executable.NAME);
+    Files.copy(connector, program, StandardCopyOption.COPY_ATTRIBUTES);
+    OutputStream open = Files.newOutputStream(program, StandardOpenOption.APPEND);
+    CompletableFuture<Void> closed =
+        CompletableFuture.runAsync(
+            () -> assertDoesNotThrow(open::close),
+            CompletableFuture.delayedExecutor(500, TimeUnit.MILLISECONDS));
+    assertEquals(0, CoreProcess.run(List.of(program.toString(), "--version")).exitCode());
+    closed.join();
   }
 
   @Test
@@ -255,6 +319,17 @@ class QuintReplayTest {
     for (ProcessHandle process : processes) {
       process.onExit().get(10, TimeUnit.SECONDS);
     }
+  }
+
+  @Test
+  void aProcessThatHoldsTheOutputDoesNotHideTheReport() throws Exception {
+    List<String> command =
+        QuintReplay.javaCommand(System.getProperty("java.class.path"), FaultyDriver.class);
+    command.add("leave");
+    String output = CoreProcess.run(command).standardOutput().strip();
+    String text = "the output of a program that leaves process ";
+    assertTrue(output.startsWith(text), output);
+    ProcessHandle.of(Long.parseLong(output.substring(text.length()))).orElseThrow().destroy();
   }
 
   private static void assertStopsWith(String message, org.junit.jupiter.api.function.Executable action) {

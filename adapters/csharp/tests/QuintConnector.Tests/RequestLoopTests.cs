@@ -60,6 +60,27 @@ public class RequestLoopTests
     }
 
     [Fact]
+    public void Driver_is_disposed_after_the_reply_to_a_failed_request()
+    {
+        var output = new MemoryStream();
+        var atDispose = "";
+        new RequestLoop(s_config, _ => new DisposableDriver(() => atDispose = Encoding.UTF8.GetString(output.ToArray())), TextWriter.Null)
+            .Run(new MemoryStream(Encoding.UTF8.GetBytes($"{Hello}\n{Init()}\nnot json\n{Shutdown}\n")), output);
+        AssertError("", atDispose.TrimEnd().Split('\n')[^1]);
+    }
+
+    [Fact]
+    public void Driver_is_disposed_when_the_error_reply_cannot_be_written()
+    {
+        var isDisposed = false;
+        var input = new MemoryStream(Encoding.UTF8.GetBytes($"{Hello}\n{Init()}\nnot json\n"));
+        var output = new BrokenStream(writes: 2);
+        var loop = new RequestLoop(s_config, _ => new DisposableDriver(() => isDisposed = true), TextWriter.Null);
+        Assert.Throws<IOException>(() => loop.Run(input, output));
+        Assert.True(isDisposed);
+    }
+
+    [Fact]
     public void Last_request_without_a_line_feed_is_not_answered()
     {
         var output = new MemoryStream();
@@ -451,6 +472,22 @@ public class RequestLoopTests
     private sealed class DisposableDriver(Action onDispose) : EchoDriver, IDisposable
     {
         public void Dispose() => onDispose();
+    }
+
+    /// <summary>Its reader ends after some writes.</summary>
+    private sealed class BrokenStream(int writes) : MemoryStream
+    {
+        private int _left = writes;
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (_left-- == 0)
+            {
+                throw new IOException("broken pipe");
+            }
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
     }
 
     private sealed class EmptyException() : Exception("");

@@ -207,6 +207,9 @@ Two kinds of output make the replay fail:
   code handles the signal, the replay fails about 5 seconds later instead. If
   something kills the test binary on Linux or macOS, they stop at these limits.
 
+On Windows, npm installs Quint as a batch file. Set the field `Quint` of
+`quint.Run` to `quint.cmd` there.
+
 The common settings are in `quint.Options`:
 
 ```go

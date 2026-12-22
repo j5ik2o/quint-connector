@@ -28,9 +28,21 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
         using var lines = new BufferedStream(input);
         while (ReadLine(lines) is { } line)
         {
-            var (reply, exitCode) = Answer(line);
-            output.Write(reply);
-            output.Flush();
+            var (reply, isFailure, exitCode) = Answer(line);
+            try
+            {
+                output.Write(reply);
+                output.Flush();
+            }
+            finally
+            {
+                if (isFailure)
+                {
+                    // This can block, so it comes after the reply with the reason.
+                    AbandonTrace();
+                }
+            }
+
             if (exitCode is { } code)
             {
                 return code;
@@ -59,7 +71,7 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
         return null;
     }
 
-    private (byte[] Reply, int? ExitCode) Answer(byte[] line)
+    private (byte[] Reply, bool IsFailure, int? ExitCode) Answer(byte[] line)
     {
         Request? request = null;
         try
@@ -67,10 +79,10 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
             request = Request.Parse(line);
             return request switch
             {
-                Request.Hello hello => (Hello(hello), null),
-                Request.Init start => (Init(start), null),
-                Request.Step step => (Step(step), null),
-                Request.Shutdown => (Shutdown(), 0),
+                Request.Hello hello => (Hello(hello), false, null),
+                Request.Init start => (Init(start), false, null),
+                Request.Step step => (Step(step), false, null),
+                Request.Shutdown => (Shutdown(), false, 0),
                 _ => throw new InvalidOperationException($"no handler for {request.GetType()}"),
             };
         }
@@ -78,13 +90,12 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
         {
             log.WriteLine(e);
             _awaitsHello = false;
-            AbandonTrace();
             var reason = string.IsNullOrWhiteSpace(e.Message) ? e.GetType().ToString() : e.Message;
             return (Encode(json =>
             {
                 json.WriteBoolean("ok", false);
                 json.WriteString("error", reason);
-            }), request is Request.Shutdown ? 1 : null);
+            }), true, request is Request.Shutdown ? 1 : null);
         }
     }
 

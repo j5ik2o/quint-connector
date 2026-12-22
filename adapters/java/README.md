@@ -177,7 +177,12 @@ exits with code 0. There are two kinds of failure:
   the traces are missing. The message says why.
 
 If a JUnit timeout interrupts the test, `QuintReplay` stops the program, Quint,
-and the driver. The output of the driver appears in the output of the test.
+and the driver. It also stops them when the JVM ends. If something kills the JVM,
+they stop at the limits of `initTimeout` and `stepTimeout`. The output of the
+driver appears in the output of the test.
+
+On Windows, npm installs Quint as a batch file, and `run` does not find it.
+Replay recorded traces with `replayFiles` there.
 
 Gradle does not run a test again if none of its inputs changed, and it does not
 know the `quint-connector` program. Call `doNotTrackState` in the test task, as

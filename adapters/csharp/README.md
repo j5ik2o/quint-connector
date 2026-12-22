@@ -137,7 +137,9 @@ the protocol requires.
 - **The log.** What the driver writes to standard error becomes the output of
   the test.
 - **Time limits.** Set `InitTimeout` and `StepTimeout` in `ReplayOptions`.
-  If xUnit cancels a test, the helper stops the core, Quint, and the driver.
+  If xUnit cancels a test, the helper stops the core, Quint, and the driver. It
+  also stops them when the test process ends, on Linux and macOS also on SIGTERM
+  and SIGHUP. If something kills the test process, they stop at these limits.
 
 On Windows, npm installs Quint as a batch file. Set `RunOptions.QuintPath`
 to `quint.cmd` there.

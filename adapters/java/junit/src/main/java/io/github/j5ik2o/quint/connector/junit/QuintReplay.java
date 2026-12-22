@@ -31,11 +31,13 @@ import org.opentest4j.AssertionFailedError;
  */
 public final class QuintReplay {
   private final List<String> driverCommand;
+  private final boolean isJava;
   private final List<String> options = new ArrayList<>();
   private Optional<Path> executable = Optional.empty();
 
-  private QuintReplay(List<String> driverCommand) {
+  private QuintReplay(List<String> driverCommand, boolean isJava) {
     this.driverCommand = List.copyOf(driverCommand);
+    this.isJava = isJava;
   }
 
   /**
@@ -46,9 +48,13 @@ public final class QuintReplay {
    * @param arguments the arguments of {@code main}
    */
   public static QuintReplay withDriver(Class<?> main, String... arguments) {
-    List<String> command = javaCommand(System.getProperty("java.class.path"), main);
+    return withDriver(System.getProperty("java.class.path"), main, arguments);
+  }
+
+  static QuintReplay withDriver(String classPath, Class<?> main, String... arguments) {
+    List<String> command = javaCommand(classPath, main);
     Collections.addAll(command, arguments);
-    return new QuintReplay(command);
+    return new QuintReplay(command, true);
   }
 
   /** The JVM logs warnings to standard output by default, and there only replies are allowed. */
@@ -68,7 +74,7 @@ public final class QuintReplay {
    * @param command the program and its arguments, one element for each
    */
   public static QuintReplay withDriverCommand(List<String> command) {
-    return new QuintReplay(command);
+    return new QuintReplay(command, false);
   }
 
   /**
@@ -122,7 +128,10 @@ public final class QuintReplay {
     return replay(arguments);
   }
 
-  /** Generates new traces with Quint, and replays them. This needs {@code quint} on PATH. */
+  /**
+   * Generates new traces with Quint, and replays them. This needs {@code quint} on PATH. On Windows,
+   * npm installs Quint as a batch file, which this method does not find.
+   */
   public ReplayPass run(Simulation simulation) {
     return replay(
         List.of(
@@ -145,17 +154,27 @@ public final class QuintReplay {
     command.add(program.path().toString());
     command.addAll(arguments);
     command.addAll(options);
-    String driver =
-        CommandLine.forProcessBuilder(CommandLine.join(driverCommand), CommandLine.IS_WINDOWS);
-    command.addAll(List.of("--driver-cmd", driver, "--json"));
     try {
       ProgramVersion.require(program);
-      return Report.read(CoreProcess.run(command));
+      List<String> javaArguments = driverCommand.subList(1, driverCommand.size());
+      if (!isJava || !ArgumentFile.isNecessary(javaArguments, CommandLine.IS_WINDOWS)) {
+        return replay(command, driverCommand);
+      }
+      try (ArgumentFile file = ArgumentFile.write(javaArguments)) {
+        return replay(command, List.of(driverCommand.get(0), file.option()));
+      }
     } catch (IOException e) {
       throw new AssertionFailedError("quint-connector did not run: " + e.getMessage(), e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new AssertionFailedError("the replay was cancelled before it ended", e);
     }
+  }
+
+  private static ReplayPass replay(List<String> command, List<String> driver)
+      throws IOException, InterruptedException {
+    String words = CommandLine.forProcessBuilder(CommandLine.join(driver), CommandLine.IS_WINDOWS);
+    command.addAll(List.of("--driver-cmd", words, "--json"));
+    return Report.read(CoreProcess.run(command));
   }
 }

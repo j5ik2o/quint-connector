@@ -59,8 +59,12 @@ func (s *session) serve(requests io.Reader, replies io.Writer) int {
 			s.report(fmt.Errorf("cannot write a reply: %w", err))
 			return 1
 		}
-		if isLast && err != nil {
-			return 1
+		if err != nil {
+			// This can block, so it comes after the reply with the reason.
+			s.abandonTrace()
+			if isLast {
+				return 1
+			}
 		}
 		if isLast {
 			return 0
@@ -86,7 +90,6 @@ func (s *session) answer(line []byte) (reply []byte, isLast bool, err error) {
 	if s.phase == awaitHello {
 		s.phase = awaitShutdown
 	}
-	s.abandonTrace()
 	reason := strings.ToValidUTF8(fmt.Sprint(err), "\uFFFD")
 	if strings.TrimSpace(reason) == "" {
 		reason = fmt.Sprintf("an error of type %T without a message", err)

@@ -81,6 +81,22 @@ public class QuintReplayTests
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"took {clock.Elapsed}");
     }
 
+    // xUnit closes the output of a test at its time limit, so a log that comes after the replay would be lost.
+    [Fact]
+    public async Task Log_of_the_driver_is_in_the_output_while_the_replay_runs()
+    {
+        using var directory = new TemporaryDirectory();
+        var replay = QuintReplay.ReplayFileAsync(
+            DriverCommand.For<CounterDriver>("hanging", directory.File("ids")),
+            [Trace],
+            new ReplayOptions { InitTimeout = TimeSpan.FromSeconds(5) });
+
+        await WaitUntil(() => TestContext.Current.TestOutputHelper!.Output.Contains("the driver hangs"));
+        Assert.False(replay.IsCompleted);
+
+        await Assert.ThrowsAsync<ReplayFailedException>(() => replay);
+    }
+
     [Fact]
     public async Task Cancellation_stops_the_driver_and_its_children()
     {

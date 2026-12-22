@@ -11,6 +11,7 @@ internal static class HangingDriver
         using var child = NoisyDriver.StartSleep();
         File.WriteAllText(processIds + ".part", $"{Environment.ProcessId} {child.Id}");
         File.Move(processIds + ".part", processIds);
+        Console.Error.WriteLine("the driver hangs");
         Thread.Sleep(Timeout.Infinite);
         throw new InvalidOperationException("not reached");
     }

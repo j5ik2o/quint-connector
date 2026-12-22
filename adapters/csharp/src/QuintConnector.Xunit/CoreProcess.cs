@@ -12,13 +12,28 @@ internal static class CoreProcess
 {
     private static readonly TimeSpan s_grace = TimeSpan.FromSeconds(2);
 
-    public static async Task<CoreResult> Run(string program, IEnumerable<string> arguments, CancellationToken cancellation)
+    /// <summary>Runs the program to its end. <c>log</c> gets the text of standard error as soon as it comes.</summary>
+    public static async Task<CoreResult> Run(
+        string program, IEnumerable<string> arguments, CancellationToken cancellation, Action<string>? log = null)
     {
         cancellation.ThrowIfCancellationRequested();
-        using var process = Start(program, arguments);
+        using var process = await EndOfThisProcess.Start(() => Start(program, arguments));
+        try
+        {
+            return await ReadToItsEnd(process, cancellation, log);
+        }
+        finally
+        {
+            EndOfThisProcess.Forget(process);
+        }
+    }
+
+    private static async Task<CoreResult> ReadToItsEnd(
+        Process process, CancellationToken cancellation, Action<string>? log)
+    {
         using var reading = new CancellationTokenSource();
-        var output = ReadToEnd(process.StandardOutput, reading.Token);
-        var errors = ReadToEnd(process.StandardError, reading.Token);
+        var output = ReadToEnd(process.StandardOutput, null, reading.Token);
+        var errors = ReadToEnd(process.StandardError, log, reading.Token);
 
         // The callback runs inside Cancel(), so the processes end even if the test runner ends right after it.
         using (cancellation.Register(() => Stop(process)))
@@ -66,7 +81,7 @@ internal static class CoreProcess
         }
     }
 
-    private static async Task<string> ReadToEnd(StreamReader reader, CancellationToken cancellation)
+    private static async Task<string> ReadToEnd(StreamReader reader, Action<string>? log, CancellationToken cancellation)
     {
         var text = new StringBuilder();
         var buffer = new char[4096];
@@ -75,6 +90,7 @@ internal static class CoreProcess
             while (await reader.ReadAsync(buffer, cancellation) is > 0 and var count)
             {
                 text.Append(buffer, 0, count);
+                log?.Invoke(new string(buffer, 0, count));
             }
         }
         catch (OperationCanceledException)
@@ -130,4 +146,69 @@ internal static class CoreProcess
 
     [DllImport("libc")]
     private static extern int kill(int process, int signal);
+
+    /// <summary>
+    /// Stops the programs when this process ends before their replays. xUnit cancels a test only on Ctrl+C and on a
+    /// time limit.
+    /// </summary>
+    private static class EndOfThisProcess
+    {
+        private static readonly HashSet<Process> s_running = [];
+        private static Task s_end = Task.CompletedTask;
+
+        // .NET leaves a signal alone that the process was started to ignore, for example with `nohup`.
+        private static readonly PosixSignalRegistration[] s_registrations =
+        [
+            PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => StopAll(Task.Delay(s_grace))),
+            PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => StopAll(Task.Delay(s_grace))),
+        ];
+
+        // Nothing starts after this event, however long the other handlers take.
+        static EndOfThisProcess() =>
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAll(new TaskCompletionSource().Task);
+
+        /// <summary>
+        /// Starts a program that the end stops. A replay can come here after the end began. It then waits, so that
+        /// it goes on only if the code under test handled the signal and this process lives.
+        /// </summary>
+        public static async Task<Process> Start(Func<Process> start)
+        {
+            while (true)
+            {
+                Task end;
+                lock (s_running)
+                {
+                    end = s_end;
+                    if (end.IsCompleted)
+                    {
+                        var process = start();
+                        s_running.Add(process);
+                        return process;
+                    }
+                }
+
+                await end;
+            }
+        }
+
+        public static void Forget(Process process)
+        {
+            lock (s_running)
+            {
+                s_running.Remove(process);
+            }
+        }
+
+        private static void StopAll(Task end)
+        {
+            lock (s_running)
+            {
+                s_end = end;
+                foreach (var process in s_running)
+                {
+                    Stop(process);
+                }
+            }
+        }
+    }
 }

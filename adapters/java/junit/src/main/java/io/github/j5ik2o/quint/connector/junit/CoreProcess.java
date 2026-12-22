@@ -5,6 +5,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -14,11 +15,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /** One run of the {@code quint-connector} program. */
 final class CoreProcess {
   private static final int ERROR_LINES = 50;
   private static final int GRACE_SECONDS = 5;
+
+  /** The error {@code ETXTBSY}, as the different versions of Java write it. */
+  private static final Pattern TEXT_FILE_BUSY = Pattern.compile("error[=:] ?26\\b");
 
   private CoreProcess() {}
 
@@ -39,14 +44,20 @@ final class CoreProcess {
    * program and all processes that it started are ended.
    */
   static Output run(List<String> command) throws IOException, InterruptedException {
-    Process process = new ProcessBuilder(command).start();
+    Process process = start(command);
     Thread shutdownHook = new Thread(() -> stop(process));
     try {
       Runtime.getRuntime().addShutdownHook(shutdownHook);
       process.getOutputStream().close();
       ErrorLog errors = new ErrorLog();
       // Both pipes are read at the same time, because a full pipe stops the program.
-      CompletableFuture<String> report = read(() -> readAll(process.getInputStream()));
+      StringBuffer report = new StringBuffer();
+      CompletableFuture<Void> output =
+          read(
+              () -> {
+                copy(process.getInputStream(), report);
+                return null;
+              });
       CompletableFuture<Void> log =
           read(
               () -> {
@@ -54,20 +65,36 @@ final class CoreProcess {
                 return null;
               });
       int exitCode = process.waitFor();
-      String standardOutput = report.get(GRACE_SECONDS, TimeUnit.SECONDS);
       try {
-        log.get(GRACE_SECONDS, TimeUnit.SECONDS);
+        CompletableFuture.allOf(output, log).get(GRACE_SECONDS, TimeUnit.SECONDS);
       } catch (TimeoutException e) {
-        // A process that the driver left running on purpose can hold standard error.
+        // The program has ended, so its output is complete. A process that the driver left running on
+        // purpose can hold standard error, and on Windows also standard output.
       }
-      return new Output(exitCode, standardOutput, errors);
-    } catch (TimeoutException e) {
-      throw new IOException("its standard output did not end", e);
+      return new Output(exitCode, report.toString(), errors);
     } catch (ExecutionException e) {
       throw new IOException("its output is unreadable: " + e.getCause().getMessage(), e);
     } finally {
       stop(process);
       removeShutdownHook(shutdownHook);
+    }
+  }
+
+  /**
+   * Linux does not run a file that is open for writing. While this JVM copies the program, a process
+   * that another thread starts inherits the open file, and closes it a moment later.
+   */
+  private static Process start(List<String> command) throws IOException, InterruptedException {
+    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(GRACE_SECONDS);
+    while (true) {
+      try {
+        return new ProcessBuilder(command).start();
+      } catch (IOException e) {
+        if (!TEXT_FILE_BUSY.matcher(e.getMessage()).find() || System.nanoTime() > end) {
+          throw e;
+        }
+        Thread.sleep(10);
+      }
     }
   }
 
@@ -103,9 +130,12 @@ final class CoreProcess {
         });
   }
 
-  private static String readAll(InputStream in) {
-    try (in) {
-      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+  private static void copy(InputStream in, StringBuffer text) {
+    try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+      char[] buffer = new char[8192];
+      for (int count = reader.read(buffer); count >= 0; count = reader.read(buffer)) {
+        text.append(buffer, 0, count);
+      }
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
