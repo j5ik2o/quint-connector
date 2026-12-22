@@ -203,9 +203,10 @@ quint verify metering.qnt --main metering --max-steps 6 \
   --invariants appliedOnce nothingLost neverStuck
 ```
 
-This takes several minutes. Within six steps, a duplicate can come from the
-network or from a reconnection. A duplicate that follows a timeout needs seven
-steps, so only `quint run` and the scenarios cover it.
+It found no violation in about 5 minutes on a laptop. Within six steps, a
+duplicate can come from the network or from a reconnection. A duplicate that
+follows a timeout needs seven steps, so only `quint run` and the scenarios cover
+it.
 
 ## Limits
 
