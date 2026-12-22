@@ -39,14 +39,17 @@ final class GeneratedTraces {
     return new File(System.getenv("SystemRoot"), "SystemTemp");
   }
 
-  /** The one of the program. The property {@code java.io.tmpdir} can name another one. */
+  /**
+   * The one of the program, in the order of the Windows function GetTempPath2. The property {@code
+   * java.io.tmpdir} can name another one.
+   */
   private static File temporaryDirectory() {
-    return Stream.of("TMP", "TEMP")
+    return Stream.of("TMP", "TEMP", "USERPROFILE", "SystemRoot")
         .map(System::getenv)
         .filter(value -> value != null && !value.isEmpty())
         .findFirst()
         .map(File::new)
-        .orElseGet(() -> new File(System.getProperty("java.io.tmpdir")));
+        .orElseThrow();
   }
 
   /** Tries again for 2 seconds, because Windows can need a moment to close the files. */
