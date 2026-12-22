@@ -1,5 +1,6 @@
 # quint-connector
 
+[![CI](https://github.com/j5ik2o/quint-connector/actions/workflows/ci.yml/badge.svg)](https://github.com/j5ik2o/quint-connector/actions/workflows/ci.yml)
 
 A multilingual model-based testing (MBT) replay core: replay Quint
 ITF traces against an implementation, one step at a time, comparing
@@ -74,6 +75,27 @@ Install it with:
 ```
 npm install -g @informalsystems/quint@0.35.0
 quint --version   # must print 0.35.0
+```
+
+## Install
+
+Requires a Rust toolchain and Quint 0.35.0 (see above). `run`
+needs `quint` on PATH; `replay-file` does not.
+
+Install the `quint-connector` binary from GitHub:
+
+```
+cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
+```
+
+This installs the `quint-connector` executable into `~/.cargo/bin`;
+make sure that directory is on your PATH. Update it with the same
+command plus `--force`.
+
+From a local checkout, the same binary installs with:
+
+```
+cargo install --path cli
 ```
 
 ## Running the counter example
