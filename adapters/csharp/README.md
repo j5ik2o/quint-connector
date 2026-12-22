@@ -139,7 +139,11 @@ the protocol requires.
 - **Time limits.** Set `InitTimeout` and `StepTimeout` in `ReplayOptions`.
   If xUnit cancels a test, the helper stops the core, Quint, and the driver. It
   also stops them when the test process ends, on Linux and macOS also on SIGTERM
-  and SIGHUP. If something kills the test process, they stop at these limits.
+  and SIGHUP. In these cases, no generated trace stays. If something kills only
+  the test process, the core goes on. It waits until Quint ends, which has no
+  time limit, and stops the driver at these limits. Then it removes the generated
+  traces. If something also kills the core, a directory with the name
+  `quint-connector-*` can stay in the temporary directory.
 
 On Windows, npm installs Quint as a batch file. Set `RunOptions.QuintPath`
 to `quint.cmd` there.
