@@ -350,8 +350,13 @@ class QuintReplayTest {
     List<String> command =
         QuintReplay.javaCommand(System.getProperty("java.class.path"), EndingTestProcess.class);
     command.add(1, "-Dconformance=" + System.getProperty("conformance"));
+    command.add(1, "-Djava.io.tmpdir=" + directory.resolve("other"));
     command.add(directory.toString());
-    Process jvm = new ProcessBuilder(command).inheritIO().start();
+    ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
+    // Windows then uses the last one.
+    builder.environment().keySet().removeAll(List.of("TMP", "TEMP"));
+    builder.environment().put("USERPROFILE", directory.toString());
+    Process jvm = builder.start();
     assertTrue(jvm.waitFor(60, TimeUnit.SECONDS));
     assertEquals(0, jvm.exitValue());
     assertEnded(HangingQuint.await(directory));
