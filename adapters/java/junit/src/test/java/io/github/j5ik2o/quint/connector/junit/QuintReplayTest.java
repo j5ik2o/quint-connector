@@ -147,7 +147,7 @@ class QuintReplayTest {
   }
 
   private Path program(String name) throws IOException {
-    Path program = Files.createDirectories(directory.resolve(name)).resolve("quint-connector");
+    Path program = Files.createDirectories(directory.resolve(name)).resolve(Executable.NAME);
     Files.createFile(program);
     assertTrue(program.toFile().setExecutable(true));
     return program;

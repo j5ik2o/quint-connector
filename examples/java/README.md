@@ -83,8 +83,7 @@ trace 0 step 15 action Cancel: field available diverged: expected Map("keyboard"
    `src/test/resources/traces`.
 4. In `InventoryReplayTest.java`, change `TRACES` to
    `Path.of("src/test/resources/traces")`, and change the expected number of
-   traces and steps. In `build.gradle.kts`, remove the `inputs.dir` line. Gradle
-   tracks the files in `src/test/resources` itself.
+   traces and steps.
 5. Replace the inventory with your code. In the driver, change `CONFIG`,
    `main`, `step`, and `project`. The helper methods at the end convert between
    Quint values and Java types.

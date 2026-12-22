@@ -12,6 +12,7 @@ import org.opentest4j.AssertionFailedError;
 /** Finds the {@code quint-connector} program. */
 final class Executable {
   static final String VARIABLE = "QUINT_CONNECTOR_CLI";
+  static final String NAME = CommandLine.IS_WINDOWS ? "quint-connector.exe" : "quint-connector";
 
   private static final String HELP =
       "Install it with `cargo install --git https://github.com/j5ik2o/quint-connector"
@@ -30,16 +31,16 @@ final class Executable {
       return require(Path.of(variable), "The environment variable " + VARIABLE);
     }
     String path = environment.apply("PATH");
-    for (String directory : path == null ? new String[0] : path.split(File.pathSeparator)) {
-      for (String name : new String[] {"quint-connector", "quint-connector.exe"}) {
-        try {
-          Path program = Path.of(directory, name).toAbsolutePath();
-          if (isProgram(program)) {
-            return program;
-          }
-        } catch (InvalidPathException e) {
-          // PATH can hold entries that are not paths. They hold no program.
+    for (String entry : path == null ? new String[0] : path.split(File.pathSeparator)) {
+      // Windows allows quotes around an entry.
+      String directory = CommandLine.IS_WINDOWS ? entry.replace("\"", "") : entry;
+      try {
+        Path program = Path.of(directory, NAME).toAbsolutePath();
+        if (isProgram(program)) {
+          return program;
         }
+      } catch (InvalidPathException e) {
+        // PATH can hold entries that are not paths. They hold no program.
       }
     }
     throw new AssertionFailedError("quint-connector is not on PATH. " + HELP);

@@ -6,6 +6,8 @@ import java.util.stream.Collectors;
 
 /** The syntax of {@code --driver-cmd} ({@code spec/sidecar-protocol.md} section 7). */
 final class CommandLine {
+  static final boolean IS_WINDOWS = System.getProperty("os.name").startsWith("Windows");
+
   private CommandLine() {}
 
   static String join(List<String> words) {

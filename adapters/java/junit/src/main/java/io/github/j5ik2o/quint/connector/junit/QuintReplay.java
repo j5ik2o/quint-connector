@@ -134,8 +134,7 @@ public final class QuintReplay {
     command.addAll(arguments);
     command.addAll(options);
     String driver =
-        CommandLine.forProcessBuilder(
-            CommandLine.join(driverCommand), System.getProperty("os.name").startsWith("Windows"));
+        CommandLine.forProcessBuilder(CommandLine.join(driverCommand), CommandLine.IS_WINDOWS);
     command.addAll(List.of("--driver-cmd", driver, "--json"));
     try {
       return Report.read(CoreProcess.run(command));

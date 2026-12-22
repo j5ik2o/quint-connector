@@ -47,15 +47,41 @@ public final class ValueText {
 
   private static String quote(String text) {
     StringBuilder out = new StringBuilder("\"");
-    for (char c : text.toCharArray()) {
-      switch (c) {
-        case '"', '\\' -> out.append('\\').append(c);
-        case '\n' -> out.append("\\n");
-        case '\r' -> out.append("\\r");
-        case '\t' -> out.append("\\t");
-        default -> out.append(c < ' ' ? String.format("\\u{%x}", (int) c) : String.valueOf(c));
-      }
-    }
+    text.codePoints()
+        .forEach(
+            c -> {
+              switch (c) {
+                case '"', '\\' -> out.append('\\').appendCodePoint(c);
+                case '\n' -> out.append("\\n");
+                case '\r' -> out.append("\\r");
+                case '\t' -> out.append("\\t");
+                case '\0' -> out.append("\\0");
+                default -> {
+                  if (isVisible(c)) {
+                    out.appendCodePoint(c);
+                  } else {
+                    out.append(String.format("\\u{%x}", c));
+                  }
+                }
+              }
+            });
     return out.append('"').toString();
+  }
+
+  /** Two texts that differ only in an invisible character must not look the same. */
+  private static boolean isVisible(int c) {
+    return c == ' '
+        || switch (Character.getType(c)) {
+          case Character.CONTROL,
+                  Character.FORMAT,
+                  Character.LINE_SEPARATOR,
+                  Character.PARAGRAPH_SEPARATOR,
+                  Character.PRIVATE_USE,
+                  Character.SPACE_SEPARATOR,
+                  Character.SURROGATE,
+                  Character.UNASSIGNED ->
+              false;
+          default -> true;
+        };
   }
 }

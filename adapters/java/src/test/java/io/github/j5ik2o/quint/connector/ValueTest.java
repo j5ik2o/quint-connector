@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.github.j5ik2o.quint.connector.internal.Json;
 import io.github.j5ik2o.quint.connector.internal.ValueCodec;
+import io.github.j5ik2o.quint.connector.internal.ValueText;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;
@@ -89,6 +90,13 @@ class ValueTest {
       })
   void rejectsWhatIsNotAValue(String json) {
     assertThrows(InvalidValueException.class, () -> decode(json));
+  }
+
+  @Test
+  void theTextOfAStringShowsInvisibleCharacters() {
+    assertEquals(
+        "\"\\\"\\\\\\n\\r\\t\\0\\u{7f}\\u{a0}\\u{200b}'é \uD83D\uDE00\"",
+        ValueText.of(Value.of("\"\\\n\r\t\0\u007f\u00a0\u200b'é \uD83D\uDE00")));
   }
 
   @Test

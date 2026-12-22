@@ -157,8 +157,10 @@ exits with code 0. There are two kinds of failure:
 If a JUnit timeout interrupts the test, `QuintReplay` stops the program and the
 driver. The output of the driver appears in the output of the test.
 
-Gradle does not run a test again if no input changed. If your traces are
-outside the project directory, declare them with `inputs.dir` in the test task.
+Gradle does not run a test again if none of its inputs changed, and it does not
+know the `quint-connector` program. Call `doNotTrackState` in the test task, as
+the sample does, so that a new version of the program or a trace outside the
+project always runs the tests.
 
 ## Build and test
 
