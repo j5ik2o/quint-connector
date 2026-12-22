@@ -1,0 +1,9 @@
+{
+  "#meta": {"format": "ITF", "status": "ok"},
+  "vars": ["bytesRead"],
+  "states": [
+    {"bytesRead": {"#bigint": "0"}, "mbt::actionTaken": "init", "mbt::nondetPicks": {}},
+    {"bytesRead": {"#bigint": "0"}, "mbt::actionTaken": "Write", "mbt::nondetPicks": {}},
+    {"bytesRead": {"#bigint": "0"}, "mbt::actionTaken": "Read", "mbt::nondetPicks": {}}
+  ]
+}
