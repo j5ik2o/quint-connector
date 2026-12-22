@@ -33,6 +33,7 @@ use quint_connector_core::domain::replay::{replay_trace, ReplayError};
 use quint_connector_core::domain::seed::resolve_seed;
 use quint_connector_core::shell::quint::{generate_traces, GenerateTracesArgs, PINNED_QUINT_VERSION};
 use quint_connector_core::shell::trace_file::read_trace_file;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -111,6 +112,18 @@ fn fail(message: &str) -> ExitCode {
   ExitCode::from(1)
 }
 
+/// Write one line of the report. A report that cannot be written is a failure.
+fn report(line: &str) -> Result<(), ExitCode> {
+  writeln!(io::stdout().lock(), "{line}").map_err(|e| fail(&format!("cannot write to standard output: {e}")))
+}
+
+fn report_pass(line: &str) -> ExitCode {
+  match report(line) {
+    | Ok(()) => ExitCode::SUCCESS,
+    | Err(code) => code,
+  }
+}
+
 fn run_command(args: &Args) -> ExitCode {
   let spec = match args.get("spec") {
     | Some(s) => PathBuf::from(s),
@@ -175,7 +188,9 @@ fn run_command(args: &Args) -> ExitCode {
     match replay_trace(&trace, &mut driver, &config, trace_index) {
       | Ok(outcome) => {
         replayed += 1;
-        println!("trace {trace_index}: pass ({} steps checked)", outcome.steps_checked);
+        if let Err(code) = report(&format!("trace {trace_index}: pass ({} steps checked)", outcome.steps_checked)) {
+          return code;
+        }
       },
       | Err(e) => {
         return fail(&format!("trace {trace_index}: {e}"));
@@ -183,8 +198,7 @@ fn run_command(args: &Args) -> ExitCode {
     }
   }
   let _ = std::fs::remove_dir_all(&out_dir);
-  println!("pass: {replayed} trace(s) replayed, seed {seed}");
-  ExitCode::SUCCESS
+  report_pass(&format!("pass: {replayed} trace(s) replayed, seed {seed}"))
 }
 
 fn replay_file_command(args: &Args) -> ExitCode {
@@ -207,10 +221,11 @@ fn replay_file_command(args: &Args) -> ExitCode {
   let config = CounterDriver::config();
   let mut driver = make_driver(args.has("broken"));
   match replay_trace(&trace, &mut driver, &config, 0) {
-    | Ok(outcome) => {
-      println!("pass: {} ({} steps checked, no Quint invoked)", trace_path.display(), outcome.steps_checked);
-      ExitCode::SUCCESS
-    },
+    | Ok(outcome) => report_pass(&format!(
+      "pass: {} ({} steps checked, no Quint invoked)",
+      trace_path.display(),
+      outcome.steps_checked
+    )),
     | Err(ReplayError::Divergence(d)) => fail(&format!("{d}")),
     | Err(e) => fail(&format!("{}: {e}", trace_path.display())),
   }
