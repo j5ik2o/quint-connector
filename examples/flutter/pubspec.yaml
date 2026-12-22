@@ -1,0 +1,18 @@
+name: inventory
+description: The inventory sample of quint-connector, in Dart for a Flutter app.
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.17.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  quint_connector:
+    path: ../../adapters/flutter

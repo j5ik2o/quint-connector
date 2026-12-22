@@ -55,6 +55,7 @@ quint-connector/
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
     java/                # Java library for drivers, and a JUnit 5 helper
+    flutter/             # Dart library for drivers, and a helper for dart test and flutter test
     csharp/              # C# library for drivers, and an xUnit helper
     typescript/          # TypeScript and JavaScript library for drivers, and a test helper
     c/                   # C library for drivers, and a CTest helper
@@ -63,6 +64,7 @@ quint-connector/
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
   examples/java/         # the inventory sample in Java
+  examples/flutter/      # the inventory sample in Dart and Flutter
   examples/csharp/       # the inventory sample in C#
   examples/typescript/   # the inventory sample in TypeScript
   examples/c/            # the inventory sample in C
@@ -121,6 +123,7 @@ a driver, and reading a failure. Copy the implementation in your language:
 
 - [Rust](examples/rust/README.md)
 - [Java](examples/java/README.md), with JUnit 5
+- [Dart and Flutter](examples/flutter/README.md), with `flutter test`
 - [C#](examples/csharp/README.md), with xUnit
 - [TypeScript](examples/typescript/README.md), with Vitest
 - [C](examples/c/README.md), with CTest
@@ -207,8 +210,6 @@ diverged: expected 0, actual 1`.
 
 ## What is NOT in this phase
 
-- The Flutter adapter (Phase 3). See `adapters/README.md` for
-  the adapters that exist.
 - Lean proofs (Phase 4 in the design doc). The Functional Core is
   written so it can be proved later; no Lean files are included yet.
 - `quint test` / `quint verify` counterexample replay (Phase 4).

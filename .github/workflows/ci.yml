@@ -247,6 +247,79 @@ jobs:
           CFLAGS: ${{ matrix.sanitizers }}
         run: ./gradlew check
 
+  flutter:
+    name: Dart adapter (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The library redirects standard output differently on Windows.
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: adapters/flutter
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          channel: stable
+          flutter-version: "3.50.4"
+          cache: true
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Put the CLI of this repository on PATH
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
+          cargo build --locked --package quint-connector-cli
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - run: flutter test
+      - name: Test the sample
+        working-directory: examples/flutter
+        run: |
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed .
+          flutter analyze
+          flutter test
+      # Last, because the steps above must work without Quint.
+      - name: Generate new traces and replay them
+        if: runner.os == 'Linux'
+        run: |
+          npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
+          dart test --run-skipped --tags quint
+
+  dart-minimum:
+    name: Dart adapter (oldest Dart)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: adapters/flutter
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          # The lower bound in pubspec.yaml.
+          sdk: "3.7.0"
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo build --locked --package quint-connector-cli
+      - run: dart pub get
+      - run: dart test
+        env:
+          QUINT_CONNECTOR_CLI: ${{ github.workspace }}/target/debug/quint-connector
+
   csharp:
     name: C# adapter (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
