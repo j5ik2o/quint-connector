@@ -3,6 +3,7 @@ package io.github.j5ik2o.quint.connector.junit;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -59,10 +60,7 @@ final class GeneratedTraces {
   private static void remove(File directory) throws IOException {
     for (int attempt = 1; ; attempt++) {
       try {
-        for (File trace : files(directory)) {
-          Files.deleteIfExists(trace.toPath());
-        }
-        Files.deleteIfExists(directory.toPath());
+        removeNow(directory);
         return;
       } catch (IOException e) {
         if (attempt == ATTEMPTS) {
@@ -71,6 +69,18 @@ final class GeneratedTraces {
         // Unlike Thread.sleep, an interrupt does not end this.
         new CompletableFuture<Void>().completeOnTimeout(null, 100, TimeUnit.MILLISECONDS).join();
       }
+    }
+  }
+
+  private static void removeNow(File directory) throws IOException {
+    try {
+      // This removes a link, which someone else can have made, and not the files behind it.
+      Files.deleteIfExists(directory.toPath());
+    } catch (DirectoryNotEmptyException e) {
+      for (File trace : files(directory)) {
+        Files.deleteIfExists(trace.toPath());
+      }
+      Files.deleteIfExists(directory.toPath());
     }
   }
 
