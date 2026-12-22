@@ -161,19 +161,10 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
       fields.keys().filter(|k| k.starts_with('#')).collect::<Vec<_>>()
     ));
   }
-  // Sum type: exactly {tag, value}.
-  if fields.contains_key("tag") {
-    if fields.len() != 2 || !fields.contains_key("value") {
-      return err("a sum-type value must have exactly the keys \"tag\" and \"value\"");
-    }
-    let tag = match &fields["tag"] {
-      | Json::String(s) => s.clone(),
-      | _ => return err("a sum-type tag must be a string"),
-    };
-    let value = decode_value(&fields["value"])?;
-    return Ok(QuintValue::Variant { tag, value: Box::new(value) });
+  if let (2, Some(Json::String(tag)), Some(value)) = (fields.len(), fields.get("tag"), fields.get("value")) {
+    return Ok(QuintValue::Variant { tag: tag.clone(), value: Box::new(decode_value(value)?) });
   }
-  // Otherwise: a record.
+  // Every other object is a record, also when it has a field `tag`.
   let mut record = BTreeMap::new();
   for (key, value) in fields {
     record.insert(key.clone(), decode_value(value)?);
@@ -182,30 +173,56 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
 }
 
 /// Encode a Quint value as JSON, the inverse of [`decode_value`].
-pub fn encode_value(value: &QuintValue) -> Json {
-  match value {
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when the value holds a record with exactly the
+/// fields `tag` (a string) and `value`. Its JSON would be that of a variant.
+pub fn encode_value(value: &QuintValue) -> Result<Json, ItfError> {
+  Ok(match value {
     | QuintValue::Int(n) => json!({"#bigint": n.to_string()}),
     | QuintValue::Bool(b) => json!(b),
     | QuintValue::Str(s) => json!(s),
-    | QuintValue::Tup(items) => json!({"#tup": items.iter().map(encode_value).collect::<Vec<_>>()}),
-    | QuintValue::List(items) => Json::Array(items.iter().map(encode_value).collect()),
-    | QuintValue::Set(items) => json!({"#set": items.iter().map(encode_value).collect::<Vec<_>>()}),
+    | QuintValue::Tup(items) => json!({"#tup": encode_items(items)?}),
+    | QuintValue::List(items) => encode_items(items)?,
+    | QuintValue::Set(items) => json!({"#set": encode_items(items)?}),
     | QuintValue::Map(entries) => {
-      let pairs: Vec<_> = entries.iter().map(|(k, v)| json!([encode_value(k), encode_value(v)])).collect();
+      let pairs = entries.iter().map(|(k, v)| encode_items([k, v])).collect::<Result<Vec<_>, _>>()?;
       json!({"#map": pairs})
     },
-    | QuintValue::Record(fields) => encode_fields(fields),
-    | QuintValue::Variant { tag, value } => json!({"tag": tag, "value": encode_value(value)}),
-  }
+    | QuintValue::Record(fields) if looks_like_a_variant(fields) => {
+      return err("a record with exactly the fields \"tag\" (a string) and \"value\" has the same JSON as a variant");
+    },
+    | QuintValue::Record(fields) => encode_fields(fields)?,
+    | QuintValue::Variant { tag, value } => json!({"tag": tag, "value": encode_value(value)?}),
+  })
 }
 
-/// Encode named values, such as picks or a state, as one JSON object.
-pub fn encode_fields(fields: &BTreeMap<String, QuintValue>) -> Json {
-  Json::Object(fields.iter().map(|(name, value)| (name.clone(), encode_value(value))).collect())
+fn encode_items<'a>(items: impl IntoIterator<Item = &'a QuintValue>) -> Result<Json, ItfError> {
+  items.into_iter().map(encode_value).collect::<Result<_, _>>().map(Json::Array)
 }
 
-/// Decode a JSON object of named values, such as picks or a state. A name
-/// can be `tag`, unlike a field of a record, but it cannot start with `#`.
+fn looks_like_a_variant(fields: &BTreeMap<String, QuintValue>) -> bool {
+  fields.len() == 2 && matches!(fields.get("tag"), Some(QuintValue::Str(_))) && fields.contains_key("value")
+}
+
+/// Encode named values, such as picks or a state, as one JSON object. Unlike
+/// the fields of a record, they can be exactly `tag` (a string) and `value`,
+/// because picks and a state are never variants.
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when [`encode_value`] fails for one of the values.
+pub fn encode_fields(fields: &BTreeMap<String, QuintValue>) -> Result<Json, ItfError> {
+  fields
+    .iter()
+    .map(|(name, value)| Ok((name.clone(), encode_value(value)?)))
+    .collect::<Result<_, _>>()
+    .map(Json::Object)
+}
+
+/// Decode a JSON object of named values, such as picks or a state. The
+/// result is never a variant, whatever the names are.
 ///
 /// # Errors
 ///

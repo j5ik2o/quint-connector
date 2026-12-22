@@ -32,7 +32,7 @@ mod serve;
 
 use counter_example::CounterDriver;
 use quint_connector_core::domain::json::parse_json;
-use serde_json::{json, Value as Json};
+use serde_json::Value as Json;
 use std::error::Error;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, BufRead, Write};
@@ -100,13 +100,13 @@ fn run() -> Result<(), Box<dyn Error>> {
     stdout.write_all(text.as_bytes())?;
     stdout.flush()
   };
-  let (mut driver, config) = (CounterDriver::new(), CounterDriver::config());
+  let mut session = serve::Session::new(CounterDriver::new(), CounterDriver::config());
   for line in io::stdin().lock().lines() {
-    let request = parse_json(&line?)?;
+    let line = line?;
+    let request = parse_json(&line)?;
     let name = request_name(&request).ok_or("a request without op")?;
     writeln!(log, "{name}")?;
-    let reply = serve::answer(&mut driver, &config, &request).unwrap_or_else(|e| json!({"ok": false, "error": e}));
-    let reply = format!("{reply}\n");
+    let reply = format!("{}\n", session.answer(line.as_bytes()));
     match if name == at { fault } else { "" } {
       | "" => write(&reply)?,
       | "reply" => write(&format!("{text}\n"))?,

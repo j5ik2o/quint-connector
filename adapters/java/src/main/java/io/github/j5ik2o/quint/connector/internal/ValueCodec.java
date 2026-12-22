@@ -18,6 +18,8 @@ public final class ValueCodec {
   // BigInteger also accepts a plus sign, leading zeros, and digits of other scripts.
   private static final Pattern DECIMAL = Pattern.compile("0|-?[1-9][0-9]*");
 
+  private static final Set<String> VARIANT_KEYS = Set.of("tag", "value");
+
   private ValueCodec() {}
 
   public static Value fromJson(Json json) {
@@ -38,11 +40,8 @@ public final class ValueCodec {
 
   private static Value fromObject(Json.Obj object) {
     Map<String, Json> members = object.members();
-    if (members.containsKey("tag")) {
-      if (members.keySet().equals(Set.of("tag", "value")) && members.get("tag") instanceof Json.Str tag) {
-        return Value.variant(tag.value(), fromJson(members.get("value")));
-      }
-      throw new InvalidValueException("not a sum type value: " + object.write());
+    if (members.keySet().equals(VARIANT_KEYS) && members.get("tag") instanceof Json.Str tag) {
+      return Value.variant(tag.value(), fromJson(members.get("value")));
     }
     if (members.keySet().stream().noneMatch(name -> name.startsWith("#"))) {
       return Value.record(namedValues(object));
@@ -156,7 +155,12 @@ public final class ValueCodec {
       return tagged("#map", new Json.Arr(pairs));
     }
     if (value instanceof Value.RecordValue record) {
-      return toJson(record.fields());
+      Map<String, Value> fields = record.fields();
+      if (fields.keySet().equals(VARIANT_KEYS) && fields.get("tag") instanceof Value.StringValue) {
+        throw new InvalidValueException(
+            "a record with exactly the fields tag (a string) and value has the same JSON as a variant");
+      }
+      return toJson(fields);
     }
     if (value instanceof Value.VariantValue variant) {
       return Json.object("tag", new Json.Str(variant.tag()), "value", toJson(variant.value()));

@@ -31,5 +31,5 @@ fn main() -> ExitCode {
       return ExitCode::from(2);
     },
   };
-  serve::serve(driver, &CounterDriver::config())
+  serve::serve(driver, CounterDriver::config())
 }

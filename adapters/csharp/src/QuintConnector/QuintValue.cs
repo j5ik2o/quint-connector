@@ -228,8 +228,9 @@ public sealed record QuintRecord : QuintValue
 {
     /// <summary>
     /// Creates a record. A repeated name is an error. So is a name that starts with <c>#</c>, because the encoding
-    /// cannot represent such a field. A state can have a variable with the name <c>tag</c>, but a record inside a
-    /// state cannot have such a field, and the library reports it when it writes the state.
+    /// cannot represent such a field. A record with exactly the fields <c>tag</c> (a string) and <c>value</c> has the
+    /// same JSON as a variant. A state can have these two variables, but a record inside a state cannot have exactly
+    /// these fields, and the library reports it when it writes the state.
     /// </summary>
     public QuintRecord(params (string Name, QuintValue Value)[] fields)
     {
