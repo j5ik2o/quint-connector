@@ -110,13 +110,21 @@ fn string(value: Json, key: &str) -> Result<String, String> {
   }
 }
 
+/// Decode a list of names. A repeated name is an error, because it is
+/// probably a typing error for a field or an action that is then missing.
 fn strings(value: Json, key: &str) -> Result<Vec<String>, String> {
-  match value {
-    | Json::Array(items) => {
-      items.into_iter().map(|item| string(item, key).map_err(|_| format!("{key:?} holds a non-string"))).collect()
-    },
-    | _ => Err(format!("{key:?} is not an array")),
+  let Json::Array(items) = value else {
+    return Err(format!("{key:?} is not an array"));
+  };
+  let mut names = Vec::with_capacity(items.len());
+  for item in items {
+    let name = string(item, key).map_err(|_| format!("{key:?} holds a non-string"))?;
+    if names.contains(&name) {
+      return Err(format!("{key:?} holds {name:?} twice"));
+    }
+    names.push(name);
   }
+  Ok(names)
 }
 
 fn excerpt(line: &[u8]) -> String {

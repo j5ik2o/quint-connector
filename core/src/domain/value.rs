@@ -22,6 +22,8 @@ pub enum QuintValue {
   Str(String),
   /// A tuple, in order. `Tup(vec![])` is the empty tuple.
   Tup(Vec<QuintValue>),
+  /// A list, in order. It never equals a tuple with the same elements.
+  List(Vec<QuintValue>),
   /// A set. Order is not significant; duplicates are impossible by
   /// construction (decoding rejects them).
   Set(BTreeSet<QuintValue>),
@@ -77,32 +79,31 @@ impl QuintValue {
   }
 }
 
+fn write_items<'a>(
+  f: &mut fmt::Formatter<'_>,
+  open: &str,
+  items: impl IntoIterator<Item = &'a QuintValue>,
+  close: &str,
+) -> fmt::Result {
+  f.write_str(open)?;
+  for (i, item) in items.into_iter().enumerate() {
+    if i > 0 {
+      f.write_str(", ")?;
+    }
+    write!(f, "{item}")?;
+  }
+  f.write_str(close)
+}
+
 impl fmt::Display for QuintValue {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     match self {
       | QuintValue::Int(n) => write!(f, "{n}"),
       | QuintValue::Bool(b) => write!(f, "{b}"),
       | QuintValue::Str(s) => write!(f, "{s:?}"),
-      | QuintValue::Tup(items) => {
-        write!(f, "(")?;
-        for (i, item) in items.iter().enumerate() {
-          if i > 0 {
-            write!(f, ", ")?;
-          }
-          write!(f, "{item}")?;
-        }
-        write!(f, ")")
-      },
-      | QuintValue::Set(items) => {
-        write!(f, "Set(")?;
-        for (i, item) in items.iter().enumerate() {
-          if i > 0 {
-            write!(f, ", ")?;
-          }
-          write!(f, "{item}")?;
-        }
-        write!(f, ")")
-      },
+      | QuintValue::Tup(items) => write_items(f, "(", items, ")"),
+      | QuintValue::List(items) => write_items(f, "[", items, "]"),
+      | QuintValue::Set(items) => write_items(f, "Set(", items, ")"),
       | QuintValue::Map(entries) => {
         write!(f, "Map(")?;
         for (i, (k, v)) in entries.iter().enumerate() {

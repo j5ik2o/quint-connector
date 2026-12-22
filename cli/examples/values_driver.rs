@@ -22,7 +22,7 @@ fn main() -> ExitCode {
   };
   let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
   let config = Config {
-    compare_fields: names(&["number", "flag", "text", "pair", "members", "labels", "profile", "shape"]),
+    compare_fields: names(&["number", "flag", "text", "pair", "members", "labels", "profile", "shape", "rows"]),
     known_actions: names(&[
       "SetNumber",
       "SetFlag",
@@ -32,6 +32,7 @@ fn main() -> ExitCode {
       "MergeLabels",
       "InvertProfile",
       "RotateShape",
+      "AppendRows",
     ])
     .into_iter()
     .collect(),

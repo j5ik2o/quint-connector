@@ -96,6 +96,7 @@ fn another_protocol_version_fails_whatever_the_other_keys_are() {
 
 #[test]
 fn a_malformed_reply_fails_and_nothing_more_is_sent() {
+  let too_deep = format!(r#"{{"ok": true, "state": {{"count": {}{}}}}}"#, "[".repeat(126), "]".repeat(126));
   let cases = [
     ("a log line", "not valid JSON-ish", "malformed reply"),
     ("an empty line", "", "malformed reply"),
@@ -116,6 +117,14 @@ fn a_malformed_reply_fails_and_nothing_more_is_sent() {
     ("an integer with a gap", r##"{"ok": true, "state": {"count": {"#bigint": "1_0"}}}"##, "not a decimal integer"),
     ("an integer with a zero", r##"{"ok": true, "state": {"count": {"#bigint": "01"}}}"##, "not a decimal integer"),
     ("an empty integer", r##"{"ok": true, "state": {"count": {"#bigint": ""}}}"##, "not a decimal integer"),
+    ("negative zero", r##"{"ok": true, "state": {"count": {"#bigint": "-0"}}}"##, "not a decimal integer"),
+    (
+      "a name with a hash",
+      r##"{"ok": true, "state": {"count": {"#bigint": "1"}, "#x": true}}"##,
+      "cannot start with #",
+    ),
+    ("half of a surrogate pair", r#"{"ok": true, "state": {"count": "\ud800"}}"#, "malformed reply"),
+    ("nesting", &too_deep, "malformed reply"),
     ("an unknown tag", r##"{"ok": true, "state": {"count": {"#int": "1"}}}"##, "unknown #-prefixed key"),
   ];
   for (_, reply, reason) in cases {
@@ -126,6 +135,12 @@ fn a_malformed_reply_fails_and_nothing_more_is_sent() {
   assert_fails("hello", "reply", "log", &outside("DriverError"), "malformed reply", false);
   let without_version = r#"{"ok": true, "compare_fields": ["count"], "known_actions": ["Increment"]}"#;
   assert_fails("hello", "reply", without_version, &outside("DriverError"), "protocol_version", false);
+  let repeated_field =
+    r#"{"ok": true, "protocol_version": 1, "compare_fields": ["count", "count"], "known_actions": ["Increment"]}"#;
+  let repeated_action =
+    r#"{"ok": true, "protocol_version": 1, "compare_fields": ["count"], "known_actions": ["Increment", "Increment"]}"#;
+  assert_fails("hello", "reply", repeated_field, &outside("DriverError"), r#""count" twice"#, false);
+  assert_fails("hello", "reply", repeated_action, &outside("DriverError"), r#""Increment" twice"#, false);
   assert_fails("shutdown", "reply", "log", &outside("DriverError"), "malformed reply", false);
 }
 

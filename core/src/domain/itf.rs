@@ -64,20 +64,20 @@ pub fn decode_value(json: &Json) -> Result<QuintValue, ItfError> {
     // A JSON number is NEVER a Quint integer (spec/itf.md §3.1).
     | Json::Number(_) => err("JSON numbers are not Quint values; integers must use {\"#bigint\": \"...\"}"),
     | Json::Null => err("JSON null is not a Quint value"),
-    | Json::Array(items) => {
-      // A bare JSON array is not a Quint value either: tuples,
-      // sets, and maps are all tagged objects in ITF.
-      let _ = items;
-      err("a bare JSON array is not a Quint value; use {\"#tup\": [...]}, {\"#set\": [...]}, or {\"#map\": [...]}")
-    },
+    | Json::Array(items) => Ok(QuintValue::List(decode_items(items)?)),
     | Json::Object(fields) => decode_object(fields),
   }
 }
 
-/// `BigInt::from_str` alone is too lenient: it accepts `+5` and `1_000`.
+fn decode_items(items: &[Json]) -> Result<Vec<QuintValue>, ItfError> {
+  items.iter().map(decode_value).collect()
+}
+
+/// `BigInt::from_str` alone is too lenient: it accepts `+5`, `1_000`, and
+/// `-0`.
 fn decode_integer(text: &str) -> Option<BigInt> {
   let digits = text.strip_prefix('-').unwrap_or(text);
-  let has_leading_zero = digits.len() > 1 && digits.starts_with('0');
+  let has_leading_zero = digits.starts_with('0') && text != "0";
   if has_leading_zero || !digits.bytes().all(|b| b.is_ascii_digit()) {
     return None;
   }
@@ -107,11 +107,7 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
       | Json::Array(items) => items,
       | _ => return err("#tup value must be an array"),
     };
-    let mut decoded = Vec::with_capacity(items.len());
-    for item in items {
-      decoded.push(decode_value(item)?);
-    }
-    return Ok(QuintValue::Tup(decoded));
+    return Ok(QuintValue::Tup(decode_items(items)?));
   }
   if let Some(items) = fields.get("#set") {
     if fields.len() != 1 {
@@ -185,6 +181,7 @@ pub fn encode_value(value: &QuintValue) -> Json {
     | QuintValue::Bool(b) => json!(b),
     | QuintValue::Str(s) => json!(s),
     | QuintValue::Tup(items) => json!({"#tup": items.iter().map(encode_value).collect::<Vec<_>>()}),
+    | QuintValue::List(items) => Json::Array(items.iter().map(encode_value).collect()),
     | QuintValue::Set(items) => json!({"#set": items.iter().map(encode_value).collect::<Vec<_>>()}),
     | QuintValue::Map(entries) => {
       let pairs: Vec<_> = entries.iter().map(|(k, v)| json!([encode_value(k), encode_value(v)])).collect();
@@ -200,15 +197,32 @@ pub fn encode_fields(fields: &BTreeMap<String, QuintValue>) -> Json {
   Json::Object(fields.iter().map(|(name, value)| (name.clone(), encode_value(value))).collect())
 }
 
-/// Decode a JSON object of named values, such as picks or a state.
+/// Decode a JSON object of named values, such as picks or a state. A name
+/// can be `tag`, unlike a field of a record, but it cannot start with `#`.
 pub fn decode_fields(fields: &serde_json::Map<String, Json>) -> Result<BTreeMap<String, QuintValue>, ItfError> {
   fields
     .iter()
-    .map(|(name, value)| match decode_value(value) {
-      | Ok(value) => Ok((name.clone(), value)),
-      | Err(e) => err(format!("{name}: {}", e.0)),
+    .map(|(name, value)| {
+      if name.starts_with('#') {
+        return err(format!("a name cannot start with #: {name:?}"));
+      }
+      match decode_value(value) {
+        | Ok(value) => Ok((name.clone(), value)),
+        | Err(e) => err(format!("{name}: {}", e.0)),
+      }
     })
     .collect()
+}
+
+/// Decode the nondet picks of a state. Every pick must be `Some` or `None`.
+fn decode_picks(picks: &serde_json::Map<String, Json>) -> Result<BTreeMap<String, QuintValue>, ItfError> {
+  let picks = decode_fields(picks)?;
+  for (name, pick) in &picks {
+    if let Err(reason) = pick.as_option() {
+      return err(format!("{name}: {reason}"));
+    }
+  }
+  Ok(picks)
 }
 
 /// One decoded state of an ITF trace.
@@ -241,7 +255,7 @@ pub struct ItfTrace {
 /// is the shell's job) into an [`ItfTrace`].
 ///
 /// Fail-closed: a document that is not valid JSON, has a repeated key,
-/// has a non-`"ok"` status, or has a state without its `mbt::` metadata is
+/// has unusable `#meta`, or has a state without its `mbt::` metadata is
 /// unreadable. A trace without states parses, and the replay rejects it
 /// with `EmptyTrace`.
 pub fn parse_trace(text: &str) -> Result<ItfTrace, TraceError> {
@@ -256,12 +270,18 @@ fn parse_document(text: &str) -> Result<(Option<String>, Vec<Json>), ItfError> {
     | Json::Object(top) => top,
     | _ => return err("an ITF trace must be a JSON object"),
   };
-  let source = top.get("#meta").and_then(|m| m.get("source")).and_then(|s| s.as_str()).map(|s| s.to_string());
-  if let Some(status) = top.get("#meta").and_then(|m| m.get("status")) {
-    if status.as_str() != Some("ok") {
-      return err(format!("trace status is not \"ok\": {status}"));
-    }
-  }
+  let source = match top.get("#meta") {
+    | None => None,
+    | Some(Json::Object(meta)) => {
+      for (key, expected) in [("format", "ITF"), ("status", "ok")] {
+        if let Some(actual) = meta.get(key).filter(|actual| *actual != expected) {
+          return err(format!("trace {key} is not {expected:?}: {actual}"));
+        }
+      }
+      meta.get("source").and_then(Json::as_str).map(str::to_string)
+    },
+    | Some(_) => return err("the #meta of the trace is not a JSON object"),
+  };
   match top.remove("states") {
     | Some(Json::Array(states)) => Ok((source, states)),
     | _ => err("an ITF trace must have a \"states\" array"),
@@ -289,9 +309,7 @@ fn decode_state(json: &Json, position: usize) -> Result<ItfState, TraceError> {
   };
   let unreadable = |reason: String| unreadable(Some(action), reason);
   let picks = match fields.get("mbt::nondetPicks") {
-    | Some(Json::Object(picks)) => {
-      decode_fields(picks).map_err(|e| unreadable(format!("mbt::nondetPicks: {}", e.0)))?
-    },
+    | Some(Json::Object(picks)) => decode_picks(picks).map_err(|e| unreadable(format!("mbt::nondetPicks: {}", e.0)))?,
     | Some(_) => return Err(unreadable("mbt::nondetPicks must be an object".to_string())),
     | None => return Err(unreadable("the state has no mbt::nondetPicks".to_string())),
   };
