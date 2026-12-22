@@ -106,6 +106,7 @@ The first divergence is therefore at the first `Increment` of the trace.
 | `labels` | map from integers to strings | empty |
 | `profile` | record with `name` (string) and `active` (boolean) | `name` is `""`, `active` is `false` |
 | `shape` | sum type: `Empty`, `Circle(radius)`, or `Rect` with a record of `width` and `height` | `Empty` |
+| `rows` | list of lists of integers | `[]` |
 
 Each action takes one pick and changes one variable:
 
@@ -120,8 +121,9 @@ Each action takes one pick and changes one variable:
 | `MergeLabels` | `newLabels`: map from integers to strings | Add the entries to `labels`. A new entry replaces an entry with the same key. |
 | `InvertProfile` | `newProfile`: record with `name` and `active` | Set `profile` to the pick with `active` negated. |
 | `RotateShape` | `newShape`: sum type | Set `shape` to the pick. Exchange `width` and `height` of a `Rect`. |
+| `AppendRows` | `newRows`: list of lists of integers | Add the elements of the pick to the end of `rows`, in order. Keep equal elements. |
 
-The picks of a step contain the names of all nine picks. The one that the
+The picks of a step contain the names of all ten picks. The one that the
 action uses is `Some(value)`, and the others are `None` (see
 `spec/itf.md` §2). `Empty` has no payload, so its encoding is
 `{"tag": "Empty", "value": {"#tup": []}}`.
