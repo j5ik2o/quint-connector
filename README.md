@@ -55,11 +55,13 @@ quint-connector/
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
     java/                # Java library for drivers, and a JUnit 5 helper
+    flutter/             # Dart library for drivers, and a helper for dart test and flutter test
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
   examples/java/         # the inventory sample in Java
+  examples/flutter/      # the inventory sample in Dart and Flutter
 ```
 
 The Functional Core (`core/src/domain/`) contains no I/O, no
@@ -114,6 +116,7 @@ a driver, and reading a failure. Copy the implementation in your language:
 
 - [Rust](examples/rust/README.md)
 - [Java](examples/java/README.md), with JUnit 5
+- [Dart and Flutter](examples/flutter/README.md), with `flutter test`
 
 ## Usage
 
@@ -192,7 +195,7 @@ diverged: expected 0, actual 1`.
 
 ## What is NOT in this phase
 
-- C / Flutter adapters (Phase 2+). See `adapters/README.md` for
+- C adapter (Phase 3). See `adapters/README.md` for
   the adapters that exist.
 - Lean proofs (Phase 4 in the design doc). The Functional Core is
   written so it can be proved later; no Lean files are included yet.
