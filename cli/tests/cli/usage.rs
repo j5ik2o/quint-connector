@@ -1,0 +1,55 @@
+//! What stops the core before a replay writes only to stderr.
+
+use crate::support::{counter_trace, example, quoted, start, Scratch};
+
+fn assert_stops(args: &[&str], code: i32, message: &str) {
+  let scratch = Scratch::new();
+  let output = start(&scratch, args).finish();
+  assert_eq!((output.code, output.stdout.as_str()), (Some(code), ""), "{args:?}: {}", output.stderr);
+  assert!(output.stderr.contains(message), "{args:?}: {:?} lacks {message:?}", output.stderr);
+}
+
+#[test]
+fn a_wrong_option_is_a_usage_error() {
+  let cases: [(&[&str], &str); 13] = [
+    (&[], "Usage:"),
+    (&["replay"], "unknown subcommand"),
+    (&["replay-file", "--trace", "t"], "--driver-cmd is required"),
+    (&["replay-file", "--driver-cmd", "d"], "--trace is required"),
+    (&["replay-file", "--driver-cmd", " ", "--trace", "t"], "driver command is empty"),
+    (&["replay-file", "--driver-cmd", "'d", "--trace", "t"], "without its partner"),
+    (&["replay-file", "--driver-cmd", "d", "--trace", "t", "--step-timeout-ms", "0"], "integer of at least 1"),
+    (&["replay-file", "--driver-cmd", "d", "--trace", "t", "--init-timeout-ms", "1.5"], "integer of at least 1"),
+    (&["replay-file", "--driver-cmd", "d", "--trace", "t", "--seed", "51ab"], "invalid seed"),
+    (&["replay-file", "--driver-cmd", "d", "--trace", "t", "--spec", "s"], "unknown option --spec"),
+    (&["replay-file", "--driver-cmd", "d", "--driver-cmd", "e", "--trace", "t"], "more than once"),
+    (&["replay-file", "--driver-cmd", "d", "--trace"], "--trace needs a value"),
+    (&["run", "--driver-cmd", "d", "--spec", "s"], "--main is required"),
+  ];
+  for (args, message) in cases {
+    assert_stops(args, 2, message);
+  }
+}
+
+#[test]
+fn a_trace_that_cannot_be_replayed_stops_the_core() {
+  let scratch = Scratch::new();
+  let driver = quoted(&example("faulty_driver"));
+  let stops = |trace: &str, message: &str| {
+    assert_stops(&["replay-file", "--json", "--driver-cmd", &driver, "--trace", trace], 1, message);
+  };
+  // The scratch directory has no trace yet, only a directory with one.
+  std::fs::create_dir(scratch.path().join("nested")).unwrap();
+  scratch.write("nested/t.itf.json", &counter_trace(1).to_string());
+  stops(scratch.path().to_str().unwrap(), "has no .itf.json file");
+  stops(scratch.path().join("missing").to_str().unwrap(), "cannot read trace file");
+  stops(scratch.write("text", "text").to_str().unwrap(), "not valid JSON");
+  stops(scratch.write("status", r##"{"#meta": {"status": "error"}, "states": []}"##).to_str().unwrap(), "status");
+  stops(scratch.write("twice", r#"{"states": [], "states": []}"#).to_str().unwrap(), "repeated key");
+}
+
+#[test]
+fn run_without_quint_stops_the_core() {
+  let args = ["run", "--json", "--driver-cmd", "d", "--spec", "s", "--main", "m", "--seed", "0x1"];
+  assert_stops(&args, 1, "cannot run quint");
+}

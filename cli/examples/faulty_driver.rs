@@ -1,0 +1,127 @@
+//! A correct counter driver, except at one request. The CLI tests use it to
+//! show that every fault fails the run.
+//!
+//! ```text
+//! faulty_driver [<request> <fault> [<text>]]
+//! ```
+//!
+//! `<request>` is `hello`, `init:<trace>`, `step:<trace>:<step>`, or
+//! `shutdown`. `FAULTY_DRIVER_DIR` names a directory in which the driver
+//! leaves traces of what it did:
+//!
+//! - `requests` has one line for each request that the driver read;
+//! - `alive-*` is locked by one process as long as that process lives.
+
+#[expect(dead_code, reason = "this driver has a request loop of its own")]
+mod serve;
+
+use counter_example::CounterDriver;
+use quint_connector_core::domain::json::parse_json;
+use serde_json::{json, Value as Json};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::process::{exit, Command};
+use std::thread::sleep;
+use std::time::Duration;
+
+fn hang() -> ! {
+  sleep(Duration::from_secs(600));
+  exit(0)
+}
+
+fn lock_alive(dir: &Path, name: &str) -> File {
+  let file = File::create(dir.join(name)).unwrap();
+  file.lock().unwrap();
+  file
+}
+
+/// Start a process that keeps the stdout of this driver open.
+#[expect(clippy::zombie_processes, reason = "the child must outlive this driver")]
+fn spawn_child(dir: &Path) {
+  Command::new(std::env::current_exe().unwrap()).arg("child").spawn().unwrap();
+  let is_alive = || match File::open(dir.join("alive-child")) {
+    | Ok(file) => matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
+    | Err(_) => false,
+  };
+  while !is_alive() {
+    sleep(Duration::from_millis(5));
+  }
+}
+
+fn request_name(request: &Json) -> String {
+  let op = request["op"].as_str().unwrap();
+  match op {
+    | "init" => format!("init:{}", request["trace_index"]),
+    | "step" => format!("step:{}:{}", request["trace_index"], request["step_index"]),
+    | _ => op.to_string(),
+  }
+}
+
+fn main() {
+  let dir = PathBuf::from(std::env::var_os("FAULTY_DRIVER_DIR").expect("FAULTY_DRIVER_DIR"));
+  let args: Vec<String> = std::env::args().skip(1).collect();
+  if args == ["child"] {
+    let _alive = lock_alive(&dir, "alive-child");
+    hang();
+  }
+  let _alive = lock_alive(&dir, "alive-driver");
+  let arg = |i: usize| args.get(i).map_or("", String::as_str);
+  let (at, fault, text) = (arg(0), arg(1), arg(2));
+
+  let mut log = OpenOptions::new().create(true).append(true).open(dir.join("requests")).unwrap();
+  let mut stdout = std::io::stdout();
+  let mut write = |text: &str| {
+    stdout.write_all(text.as_bytes()).unwrap();
+    stdout.flush().unwrap();
+  };
+  let (mut driver, config) = (CounterDriver::new(), CounterDriver::config());
+  for line in std::io::stdin().lock().lines() {
+    let request = parse_json(&line.unwrap()).unwrap();
+    let name = request_name(&request);
+    writeln!(log, "{name}").unwrap();
+    let reply = serve::answer(&mut driver, &config, &request).unwrap_or_else(|e| json!({"ok": false, "error": e}));
+    let reply = format!("{reply}\n");
+    match if name == at { fault } else { "" } {
+      | "" => write(&reply),
+      | "reply" => write(&format!("{text}\n")),
+      | "unterminated" => {
+        write(text);
+        exit(0);
+      },
+      | "extra" => write(&format!("{reply}{text}\n")),
+      | "crlf" => write(&reply.replace('\n', "\r\n")),
+      | "exit" => exit(text.parse().unwrap()),
+      | "exit-after-reply" => {
+        write(&reply);
+        exit(text.parse().unwrap());
+      },
+      | "hang" => hang(),
+      | "hang-after-reply" => {
+        write(&reply);
+        hang();
+      },
+      | "child" => {
+        spawn_child(&dir);
+        write(&reply);
+      },
+      | "child-then-hang" => {
+        spawn_child(&dir);
+        hang();
+      },
+      | "child-then-exit" => {
+        spawn_child(&dir);
+        exit(3);
+      },
+      | "stderr" => {
+        eprint!("{}", "a line of a very long log\n".repeat(100_000));
+        write(&reply);
+      },
+      | other => panic!("unknown fault {other}"),
+    }
+    if name == "shutdown" {
+      exit(0);
+    }
+  }
+  exit(1);
+}
