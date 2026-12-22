@@ -62,4 +62,28 @@ public class QuintValueTests
         Assert.Throws<QuintValueException>(() => new QuintSet([1, 1]));
         Assert.Throws<QuintValueException>(() => new QuintMap([(1, "a"), (1, "b")]));
     }
+
+    [Fact]
+    public void Text_of_a_value_uses_the_notation_of_the_core()
+    {
+        var value = new QuintRecord(
+            ("a", new QuintSet([10, 9, "x"])),
+            ("b", new QuintMap([("k", new QuintTuple(true, "\"\\\n\0"))])),
+            ("c", new QuintVariant("None")),
+            ("d", new QuintList([new QuintList([2, 1]), new QuintList([])])));
+        Assert.Equal("""{a: Set(10, 9, "x"), b: Map("k" -> (true, "\"\\\n\0")), c: None(()), d: [[2, 1], []]}""", value.ToString());
+    }
+
+    [Theory]
+    [InlineData("a b\u65e5\ud83d\ude00", "a b\u65e5\ud83d\ude00")]
+    [InlineData("\0\u0001\u007f", @"\0\u{1}\u{7f}")]
+    [InlineData("\u00a0\u200b\u2028\ue000", @"\u{a0}\u{200b}\u{2028}\u{e000}")]
+    [InlineData("\udb40\udc01", @"\u{e0001}")]
+    public void Text_of_a_string_shows_invisible_characters(string value, string expected) =>
+        Assert.Equal($"\"{expected}\"", new QuintString(value).ToString());
+
+    // Not a case of the theory: an attribute cannot hold an unpaired surrogate.
+    [Fact]
+    public void Text_of_a_string_shows_an_unpaired_surrogate() =>
+        Assert.Equal(@"""\u{d800}""", new QuintString("\ud800").ToString());
 }

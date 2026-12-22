@@ -10,5 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="QuintConnector.Tests" />
+    <InternalsVisibleTo Include="QuintConnector.Xunit" />
+    <InternalsVisibleTo Include="QuintConnector.Xunit.Tests" />
   </ItemGroup>
 </Project>

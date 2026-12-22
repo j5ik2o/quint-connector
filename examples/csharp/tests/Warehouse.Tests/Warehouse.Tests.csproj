@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- An xUnit v3 test project is a program, too. -->
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Warehouse.Driver/Warehouse.Driver.csproj" />
+    <ProjectReference Include="$(QuintConnectorSource)/QuintConnector.Xunit/QuintConnector.Xunit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(SpecificationDirectory)/traces/*.itf.json" LinkBase="traces" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

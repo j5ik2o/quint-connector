@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace ConformanceDrivers;
 
-internal class Counter
+public class Counter
 {
     public BigInteger Count { get; private set; }
 
