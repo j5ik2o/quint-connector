@@ -36,7 +36,10 @@ final class GeneratedTraces {
 
   /** The one of a process of the user SYSTEM, for example of a service that runs the tests. */
   private static File systemTemporaryDirectory() {
-    return new File(System.getenv("SystemRoot"), "SystemTemp");
+    String configured = System.getenv("SystemTemp");
+    return configured == null || configured.isEmpty()
+        ? new File(System.getenv("SystemRoot"), "SystemTemp")
+        : new File(configured);
   }
 
   /**
