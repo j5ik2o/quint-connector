@@ -175,7 +175,12 @@ class DriverProcessTest {
     Map<String, Value> withNull = new HashMap<>();
     withNull.put("total", null);
     List<Map<String, Value>> states =
-        List.of(withNull, Map.of("total", Value.of("\uD800")), Map.of("#total", Value.of(1)));
+        List.of(
+            withNull,
+            Map.of("total", Value.of("\uD800")),
+            Map.of("total", Value.list(List.of(Value.of("\uD800")))),
+            Map.of("\uD800", Value.of(1)),
+            Map.of("#total", Value.of(1)));
     for (Map<String, Value> state : states) {
       Steps driver =
           new Steps() {
@@ -186,6 +191,27 @@ class DriverProcessTest {
           };
       assertError(serve(picks -> driver, HELLO, INIT).last());
     }
+  }
+
+  @Test
+  void aVariableCanHaveTheNameTag() {
+    Steps driver =
+        new Steps() {
+          @Override
+          public Map<String, Value> project() {
+            return Map.of("tag", Value.of(true));
+          }
+        };
+    assertEquals(
+        "{\"ok\": true, \"state\": {\"tag\": true}}", serve(picks -> driver, HELLO, INIT).last());
+  }
+
+  @Test
+  void shutdownCanFollowAHelloThatFailed() {
+    Result result = serve(picks -> new Steps(), "{\"op\": \"hello\"}", SHUTDOWN);
+    assertError(result.replies().get(0));
+    assertEquals("{\"ok\": true}", result.last());
+    assertEquals(0, result.exitCode());
   }
 
   // The core reports a missing field as MissingField, so it must see the state.

@@ -91,6 +91,13 @@ public class RequestLoopTests
         "\"\\\"\\\\\\n\\u0000\\u2028日本😀\"",
         """{"#tup":[]}""",
         """{"#tup":[{"#bigint":"1"},{"#bigint":"1"}]}""",
+        "[]",
+        """[[],["a","a"],[{"#tup":[[]]}]]""",
+        """{"#set":[[],["b","a"]]}""",
+        """{"#set":[[true],{"#tup":[true]}]}""",
+        """{"#map":[[[],[]]]}""",
+        """{"xs":[true,false]}""",
+        """{"tag":"Bag","value":[]}""",
         """{"#set":[]}""",
         """{"#set":[{"#bigint":"3"},"3",{"#tup":["3"]},{"#set":["3"]}]}""",
         """{"#map":[]}""",
@@ -111,7 +118,10 @@ public class RequestLoopTests
     [Theory]
     [InlineData("null")]
     [InlineData("3")]
-    [InlineData("[]")]
+    [InlineData("[3]")]
+    [InlineData("[null]")]
+    [InlineData("""{"#set":[[],[]]}""")]
+    [InlineData("""{"#map":[[]]}""")]
     [InlineData("""{"#bigint":3}""")]
     [InlineData("""{"#bigint":""}""")]
     [InlineData("""{"#bigint":"-"}""")]
@@ -172,6 +182,24 @@ public class RequestLoopTests
     }
 
     [Theory]
+    [InlineData(127, true)]
+    [InlineData(128, false)]
+    public void Message_has_at_most_127_nested_arrays_and_objects(int depth, bool isAccepted)
+    {
+        // The pick is inside the request, `picks`, and the variant. The state is inside the reply and `state`.
+        var pick = Nested(depth - 3);
+        var state = Enumerable.Range(0, depth - 2).Aggregate((QuintValue)true, (value, _) => new QuintList([value]));
+        var (replies, _) = Run(_ => new EchoDriver(), Hello, Init(), Step(pick), Shutdown);
+        Assert.Equal(isAccepted, ReplyIsOk(replies[2]));
+        (replies, _) = Run(_ => new EchoDriver { State = state }, Hello, Init(), Shutdown);
+        Assert.Equal(isAccepted, ReplyIsOk(replies[1]));
+
+        static string Nested(int count) => new string('[', count) + new string(']', count);
+
+        static bool ReplyIsOk(string reply) => reply.StartsWith("""{"ok":true""", StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("{}", "no pick 'p'")]
     [InlineData("""{"p":{"tag":"None","value":{"#tup":[]}}}""", "'p' is None")]
     [InlineData("""{"p":{"tag":"None","value":true}}""", "neither Some nor None")]
@@ -220,11 +248,12 @@ public class RequestLoopTests
     }
 
     [Fact]
-    public void Shutdown_before_hello_is_a_failure()
+    public void Shutdown_can_follow_a_hello_that_failed()
     {
-        var (replies, exitCode) = Run(_ => new EchoDriver(), Shutdown);
-        AssertError("before hello", replies[0]);
-        Assert.NotEqual(0, exitCode);
+        var (replies, exitCode) = Run(_ => new EchoDriver(), """{"op":"hello"}""", Shutdown);
+        AssertError("protocol_version", replies[0]);
+        JsonAssert.Equal("""{"ok":true}""", replies[1]);
+        Assert.Equal(0, exitCode);
     }
 
     [Fact]
@@ -272,6 +301,15 @@ public class RequestLoopTests
         AssertError("", replies[1]);
     }
 
+    [Fact]
+    public void Variable_can_have_the_name_tag_but_a_field_of_a_record_cannot()
+    {
+        var (replies, _) = Run(_ => new TagDriver(true), Hello, Init(), Shutdown);
+        JsonAssert.Equal("""{"ok":true,"state":{"tag":true}}""", replies[1]);
+        (replies, _) = Run(_ => new TagDriver(new QuintRecord(("tag", true))), Hello, Init(), Shutdown);
+        AssertError("'tag'", replies[1]);
+    }
+
     private static string Init(string pick = "true", int trace = 0) =>
         $$$$$"""{"op":"init","trace_index":{{{{{trace}}}}},"picks":{"p":{"tag":"Some","value":{{{{{pick}}}}}}}}""";
 
@@ -311,6 +349,15 @@ public class RequestLoopTests
         }
 
         public QuintRecord Project() => new(("x", State));
+    }
+
+    private sealed class TagDriver(QuintValue tag) : IDriver
+    {
+        public void Step(string action, Picks picks)
+        {
+        }
+
+        public QuintRecord Project() => new(("tag", tag));
     }
 
     private sealed class DisposableDriver(Action onDispose) : EchoDriver, IDisposable

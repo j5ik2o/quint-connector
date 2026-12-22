@@ -133,7 +133,8 @@ class ChildProcessTest {
             "newMembers",
             "newLabels",
             "newProfile",
-            "newShape");
+            "newShape",
+            "newRows");
     assertTrue(names.contains(pick), pick);
     return names.stream()
         .map(
@@ -214,14 +215,24 @@ class ChildProcessTest {
                 "RotateShape", "newShape",
                 "{\"tag\": \"Empty\", \"value\": {\"#tup\": []}}",
                 "shape",
-                "{\"tag\": \"Empty\", \"value\": {\"#tup\": []}}"));
+                "{\"tag\": \"Empty\", \"value\": {\"#tup\": []}}"),
+            new Change(
+                "AppendRows", "newRows",
+                "[[{\"#bigint\": \"2\"}, {\"#bigint\": \"1\"}], []]",
+                "rows",
+                "[[{\"#bigint\": \"2\"}, {\"#bigint\": \"1\"}], []]"),
+            new Change(
+                "AppendRows", "newRows",
+                "[[]]",
+                "rows",
+                "[[{\"#bigint\": \"2\"}, {\"#bigint\": \"1\"}], [], []]"));
     Json.Obj expected =
         (Json.Obj)
             Json.parse(
                 "{\"number\": {\"#bigint\": \"" + BIG + "\"}, \"flag\": false, \"text\": \"\","
                     + " \"pair\": {\"#tup\": [\"\", {\"#bigint\": \"0\"}]}, \"members\": {\"#set\": []},"
                     + " \"labels\": {\"#map\": []}, \"profile\": {\"name\": \"\", \"active\": false},"
-                    + " \"shape\": {\"tag\": \"Empty\", \"value\": {\"#tup\": []}}}");
+                    + " \"shape\": {\"tag\": \"Empty\", \"value\": {\"#tup\": []}}, \"rows\": []}");
     try (ChildDriver driver = new ChildDriver(List.of(), ValuesDriver.class)) {
       driver.exchange(HELLO);
       assertEquals(ValueCodec.fromJson(expected), state(driver.exchange(valuesInit())));
