@@ -34,7 +34,8 @@ pub fn quoted(path: &Path) -> String {
   format!("\"{}\"", path.display())
 }
 
-/// A directory of one test, deleted at its end.
+/// A directory of one test, deleted at its end. The core uses `tmp` in it for
+/// temporary files.
 pub struct Scratch(PathBuf);
 
 impl Scratch {
@@ -42,7 +43,7 @@ impl Scratch {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let name = format!("cli-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    fs::create_dir_all(&dir).unwrap();
+    fs::create_dir_all(dir.join("tmp")).unwrap();
     Scratch(dir)
   }
 
@@ -65,6 +66,12 @@ impl Scratch {
   /// How many times `faulty_driver` started.
   pub fn starts(&self) -> usize {
     fs::read_to_string(self.0.join("starts")).unwrap_or_default().lines().count()
+  }
+
+  /// The number of temporary files and directories of the core.
+  #[cfg(unix)]
+  pub fn temporary_files(&self) -> usize {
+    fs::read_dir(self.0.join("tmp")).unwrap().count()
   }
 
   /// Whether the process that locks `name` runs now.
@@ -115,9 +122,15 @@ pub struct Run<'a> {
 }
 
 pub fn start<'a>(scratch: &'a Scratch, args: &[impl AsRef<str>]) -> Run<'a> {
-  let child = Command::new(env!("CARGO_BIN_EXE_quint-connector"))
+  start_with(Command::new(env!("CARGO_BIN_EXE_quint-connector")), scratch, args)
+}
+
+/// Like [`start`], but `core` is the command that starts the core.
+pub fn start_with<'a>(mut core: Command, scratch: &'a Scratch, args: &[impl AsRef<str>]) -> Run<'a> {
+  let child = core
     .args(args.iter().map(AsRef::as_ref))
     .env("PATH", "")
+    .env("TMPDIR", scratch.path().join("tmp"))
     .env("FAULTY_DRIVER_DIR", scratch.path())
     .stdin(Stdio::null())
     .stdout(File::create(scratch.path().join("stdout")).unwrap())

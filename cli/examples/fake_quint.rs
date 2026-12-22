@@ -1,7 +1,8 @@
 //! A stand-in for Quint, for the CLI tests. The value of `--main` says what
 //! it does:
 //!
-//! - `hang`: start a process that loses its parent, and never end;
+//! - `hang`: start a process that loses its parent, write a trace, and never
+//!   end;
 //! - `leave-child`: start the same process, write a trace, and end;
 //! - `damage`: write a file that is not a trace;
 //! - `fail`: write to stderr and end with exit code 3.
@@ -50,6 +51,9 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
       let main = value("--main");
       if matches!(main, "hang" | "leave-child") {
         spawn_orphan()?;
+      }
+      if main == "hang" {
+        std::fs::write(value("--out-itf").replace("{seq}", "0"), TRACE)?;
       }
       // Only now, so that a test that waits for the lock does not kill the
       // parent of the orphan while it ends. In a coverage build, that could
