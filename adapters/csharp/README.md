@@ -53,7 +53,7 @@ class Counter
 
 - `init` runs at the start of every trace, with the picks of state 0. Create
   a new driver and a new implementation there. The library rejects a driver
-  that it has just used. It cannot detect static state in your
+  that it has used before. It cannot detect static state in your
   implementation, so reset such state in `init`.
 - `Step` executes one action. Return only when its effect is complete.
 - `Project` returns the state of the implementation. It needs a field for
@@ -92,13 +92,10 @@ Call `DriverHost.Run` before other code. From then on, standard output goes to
 standard error, for `Console`, native code, and child processes. Standard input
 is empty for all of them.
 
-There is one exception. On Windows, a `printf` in native code still writes to
-standard output. The core reads that text as a malformed reply, so the replay
-fails.
-
 ## Build and test
 
-Run these commands in `adapters/csharp`, with the .NET 8 SDK:
+Run these commands in `adapters/csharp`, with the .NET 10 SDK and the
+.NET 8 runtime. The library targets .NET 8, and the tests run on both versions:
 
 ```sh
 dotnet format --verify-no-changes

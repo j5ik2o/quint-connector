@@ -33,6 +33,16 @@ public class QuintValueTests
         Assert.Throws<QuintValueException>(() => new QuintRecord(("twice", true), (name, true)));
 
     [Fact]
+    public void Collections_of_a_value_cannot_be_changed()
+    {
+        QuintValue one = 1;
+        Assert.Throws<NotSupportedException>(() => ((ISet<QuintValue>)new QuintSet([one]).AsSet()).Add(2));
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<QuintValue, QuintValue>)new QuintMap([(one, one)]).AsMap()).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IDictionary<string, QuintValue>)new QuintRecord(("a", one)).AsRecord()).Clear());
+        Assert.Throws<NotSupportedException>(() => ((IList<QuintValue>)new QuintTuple(one).AsTuple())[0] = 2);
+    }
+
+    [Fact]
     public void Set_and_map_reject_a_repeated_element()
     {
         Assert.Throws<QuintValueException>(() => new QuintSet([1, 1]));

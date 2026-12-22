@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using Microsoft.Win32.SafeHandles;
 
 namespace QuintConnector;
 
@@ -12,21 +11,10 @@ internal static class StandardStreams
 {
     public static (Stream Input, Stream Output) Claim()
     {
-        // On Unix, these streams own duplicates of the descriptors 0 and 1. On Windows, they keep the handles.
-        var input = Console.OpenStandardInput();
-        var output = Console.OpenStandardOutput();
-        if (OperatingSystem.IsWindows())
-        {
-            Windows.Redirect();
-        }
-        else
-        {
-            Unix.Redirect();
-        }
-
+        var streams = OperatingSystem.IsWindows() ? Windows.Claim() : Unix.Claim();
         Console.SetIn(TextReader.Null);
         Console.SetOut(Console.Error);
-        return (input, output);
+        return streams;
     }
 
     private static void Check(bool succeeded)
@@ -39,38 +27,51 @@ internal static class StandardStreams
 
     private static class Unix
     {
-        public static void Redirect()
+        public static (Stream Input, Stream Output) Claim()
         {
+            // These streams own duplicates of the descriptors 0 and 1, which child processes do not inherit.
+            var streams = (Console.OpenStandardInput(), Console.OpenStandardOutput());
             using var nothing = File.OpenHandle("/dev/null");
             Check(dup2((int)nothing.DangerousGetHandle(), 0) >= 0);
             Check(dup2(2, 1) >= 0);
+            return streams;
         }
 
         [DllImport("libc", SetLastError = true)]
         private static extern int dup2(int from, int to);
     }
 
-    /// <remarks>
-    /// The C runtime keeps its own copy of the handle, so a native <c>printf</c> still reaches standard output
-    /// on Windows. The core reads it as a malformed reply, so the replay fails.
-    /// </remarks>
     private static class Windows
     {
         private const int StdInput = -10;
         private const int StdOutput = -11;
-        private const int StdError = -12;
         private const int HandleFlagInherit = 1;
+        private const int DuplicateSameAccess = 2;
 
-        // Child processes inherit this handle, so it must stay open.
-        private static SafeFileHandle? s_nothing;
-
-        public static void Redirect()
+        public static (Stream Input, Stream Output) Claim()
         {
-            Check(SetHandleInformation(GetStdHandle(StdInput), HandleFlagInherit, 0));
-            Check(SetHandleInformation(GetStdHandle(StdOutput), HandleFlagInherit, 0));
-            s_nothing = File.OpenHandle(@"\\.\NUL", share: FileShare.ReadWrite | FileShare.Inheritable);
-            Check(SetStdHandle(StdInput, s_nothing.DangerousGetHandle()));
-            Check(SetStdHandle(StdOutput, GetStdHandle(StdError)));
+            // The C runtime reads the standard handles when it loads, so it must load before they change.
+            Check(_get_osfhandle(0) >= 0 && _get_osfhandle(1) >= 0);
+            MakePrivate(StdInput);
+            MakePrivate(StdOutput);
+            var streams = (Console.OpenStandardInput(), Console.OpenStandardOutput());
+
+            // This closes the original handles, which the C runtime owns.
+            Check(_dup2(_open("NUL", 0), 0) == 0);
+            Check(_dup2(2, 1) == 0);
+            Check(SetStdHandle(StdInput, _get_osfhandle(0)));
+            Check(SetStdHandle(StdOutput, _get_osfhandle(1)));
+            return streams;
+        }
+
+        /// <summary>Replaces a standard handle with a duplicate that child processes do not inherit.</summary>
+        private static void MakePrivate(int stream)
+        {
+            var original = GetStdHandle(stream);
+            var process = GetCurrentProcess();
+            Check(SetHandleInformation(original, HandleFlagInherit, 0));
+            Check(DuplicateHandle(process, original, process, out var copy, 0, false, DuplicateSameAccess));
+            Check(SetStdHandle(stream, copy));
         }
 
         [DllImport("kernel32", SetLastError = true)]
@@ -81,5 +82,21 @@ internal static class StandardStreams
 
         [DllImport("kernel32", SetLastError = true)]
         private static extern bool SetHandleInformation(nint handle, int mask, int flags);
+
+        [DllImport("kernel32")]
+        private static extern nint GetCurrentProcess();
+
+        [DllImport("kernel32", SetLastError = true)]
+        private static extern bool DuplicateHandle(
+            nint fromProcess, nint handle, nint toProcess, out nint copy, int access, bool inherit, int options);
+
+        [DllImport("ucrtbase", CallingConvention = CallingConvention.Cdecl)]
+        private static extern nint _get_osfhandle(int descriptor);
+
+        [DllImport("ucrtbase", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+        private static extern int _open(string path, int flags);
+
+        [DllImport("ucrtbase", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int _dup2(int from, int to);
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using QuintConnector;
 
 namespace ConformanceDrivers;
@@ -26,6 +27,18 @@ internal sealed class NoisyDriver : IDriver
                     _inputBytes += input.Read(new byte[1]);
                 }
 
+                var noise = "noise from native code\n"u8.ToArray();
+                if (OperatingSystem.IsWindows())
+                {
+                    _ = _write(1, noise, noise.Length);
+                    _inputBytes += _read(0, new byte[1], 1);
+                }
+                else
+                {
+                    _ = write(1, noise, noise.Length);
+                    _inputBytes += (int)read(0, new byte[1], 1);
+                }
+
                 // The child reads its standard input too. It must not take a request.
                 using (var child = OperatingSystem.IsWindows()
                     ? Process.Start("cmd.exe", "/c findstr x & echo noise from a child")
@@ -50,4 +63,16 @@ internal sealed class NoisyDriver : IDriver
     }
 
     public QuintRecord Project() => new(("inputBytes", _inputBytes));
+
+    [DllImport("libc")]
+    private static extern nint write(int descriptor, byte[] buffer, nint count);
+
+    [DllImport("libc")]
+    private static extern nint read(int descriptor, byte[] buffer, nint count);
+
+    [DllImport("ucrtbase", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int _write(int descriptor, byte[] buffer, int count);
+
+    [DllImport("ucrtbase", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int _read(int descriptor, byte[] buffer, int count);
 }

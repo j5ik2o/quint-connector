@@ -21,4 +21,11 @@ public interface IDriver
 /// <summary>What the core must know before a replay. It rejects an empty list.</summary>
 /// <param name="CompareFields">The state fields that the core compares, in order.</param>
 /// <param name="KnownActions">The actions that <see cref="IDriver.Step"/> accepts, without <c>init</c>.</param>
-public sealed record DriverConfig(IReadOnlyList<string> CompareFields, IReadOnlyList<string> KnownActions);
+public sealed record DriverConfig(IReadOnlyList<string> CompareFields, IReadOnlyList<string> KnownActions)
+{
+    /// <summary>The state fields that the core compares, in order.</summary>
+    public IReadOnlyList<string> CompareFields { get; } = Array.AsReadOnly(CompareFields.ToArray());
+
+    /// <summary>The actions that <see cref="IDriver.Step"/> accepts, without <c>init</c>.</summary>
+    public IReadOnlyList<string> KnownActions { get; } = Array.AsReadOnly(KnownActions.ToArray());
+}

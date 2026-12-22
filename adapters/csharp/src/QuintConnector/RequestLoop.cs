@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 
 namespace QuintConnector;
@@ -8,9 +9,12 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
 {
     public const long ProtocolVersion = 1;
 
-    private bool _greeted;
+    // Weak, so that the implementations of earlier traces can be collected.
+    private readonly ConditionalWeakTable<IDriver, object?> _usedDrivers = [];
+
+    // The version that the core named in `hello`.
+    private long? _coreVersion;
     private Trace? _trace;
-    private IDriver? _lastDriver;
 
     /// <summary>Serves requests until <c>shutdown</c> or the end of the input, and returns the exit code.</summary>
     public int Run(Stream input, Stream output)
@@ -79,37 +83,35 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
 
     private byte[] Hello(Request.Hello request)
     {
-        if (_greeted)
+        if (_coreVersion is not null)
         {
             throw new InvalidOperationException("hello was already answered");
         }
 
-        var reply = Encode(json =>
+        _coreVersion = request.ProtocolVersion;
+        return Encode(json =>
         {
             json.WriteBoolean("ok", true);
             json.WriteNumber("protocol_version", ProtocolVersion);
             WriteNames(json, "compare_fields", config.CompareFields);
             WriteNames(json, "known_actions", config.KnownActions);
         });
-        _greeted = request.ProtocolVersion == ProtocolVersion;
-        return reply;
     }
 
     private byte[] Init(Request.Init request)
     {
-        if (!_greeted)
+        if (_coreVersion != ProtocolVersion)
         {
             throw new InvalidOperationException("init came before a hello with a version that this driver speaks");
         }
 
         EndTrace();
         var driver = init(request.Picks) ?? throw new InvalidOperationException("init returned no driver");
-        if (ReferenceEquals(driver, _lastDriver))
+        if (!_usedDrivers.TryAdd(driver, null))
         {
             throw new InvalidOperationException("init must create a new driver for each trace");
         }
 
-        _lastDriver = driver;
         _trace = new Trace(driver, request.TraceIndex);
         return State(driver);
     }
@@ -136,6 +138,11 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
 
     private byte[] Shutdown()
     {
+        if (_coreVersion is null)
+        {
+            throw new InvalidOperationException("shutdown came before hello");
+        }
+
         EndTrace();
         return Encode(json => json.WriteBoolean("ok", true));
     }

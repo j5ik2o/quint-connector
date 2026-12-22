@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Numerics;
 
@@ -141,19 +143,22 @@ public sealed record QuintTuple : QuintValue
 /// <summary>A set. The order of its elements is not significant.</summary>
 public sealed record QuintSet : QuintValue
 {
-    private readonly HashSet<QuintValue> _elements = [];
+    private readonly FrozenSet<QuintValue> _elements;
 
     /// <summary>Creates a set. A repeated element is an error, because it can hide a defect.</summary>
     public QuintSet(IEnumerable<QuintValue> elements)
     {
         ArgumentNullException.ThrowIfNull(elements);
+        var unique = new HashSet<QuintValue>();
         foreach (var element in elements)
         {
-            if (!_elements.Add(NotNull.Checked(element)))
+            if (!unique.Add(NotNull.Checked(element)))
             {
                 throw new QuintValueException("a set must not contain an element twice");
             }
         }
+
+        _elements = unique.ToFrozenSet();
     }
 
     /// <summary>The elements, in no particular order.</summary>
@@ -171,38 +176,37 @@ public sealed record QuintSet : QuintValue
 /// <summary>A map. Its keys are Quint values, and the order of its entries is not significant.</summary>
 public sealed record QuintMap : QuintValue
 {
-    private readonly Dictionary<QuintValue, QuintValue> _entries = [];
-
     /// <summary>Creates a map. A repeated key is an error.</summary>
     public QuintMap(IEnumerable<(QuintValue Key, QuintValue Value)> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
+        var unique = new Dictionary<QuintValue, QuintValue>();
         foreach (var (key, value) in entries)
         {
-            if (!_entries.TryAdd(NotNull.Checked(key), NotNull.Checked(value)))
+            if (!unique.TryAdd(NotNull.Checked(key), NotNull.Checked(value)))
             {
                 throw new QuintValueException("a map must not contain a key twice");
             }
         }
+
+        Entries = new ReadOnlyDictionary<QuintValue, QuintValue>(unique);
     }
 
     /// <summary>The entries, in no particular order.</summary>
-    public IReadOnlyDictionary<QuintValue, QuintValue> Entries => _entries;
+    public IReadOnlyDictionary<QuintValue, QuintValue> Entries { get; }
 
     private protected override string TypeName => "a map";
 
     /// <inheritdoc/>
-    public bool Equals(QuintMap? other) => other is not null && Unordered.Equal(_entries, other._entries);
+    public bool Equals(QuintMap? other) => other is not null && Unordered.Equal(Entries, other.Entries);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => Unordered.Hash(_entries);
+    public override int GetHashCode() => Unordered.Hash(Entries);
 }
 
 /// <summary>A record. The state of an implementation is a record too, with one field for each variable.</summary>
 public sealed record QuintRecord : QuintValue
 {
-    private readonly Dictionary<string, QuintValue> _fields = new(StringComparer.Ordinal);
-
     /// <summary>
     /// Creates a record. A repeated name is an error. So is <c>tag</c> or a name that starts with <c>#</c>,
     /// because the encoding cannot represent such a field.
@@ -210,6 +214,7 @@ public sealed record QuintRecord : QuintValue
     public QuintRecord(params (string Name, QuintValue Value)[] fields)
     {
         ArgumentNullException.ThrowIfNull(fields);
+        var unique = new Dictionary<string, QuintValue>(StringComparer.Ordinal);
         foreach (var (name, value) in fields)
         {
             ArgumentNullException.ThrowIfNull(name);
@@ -218,23 +223,25 @@ public sealed record QuintRecord : QuintValue
                 throw new QuintValueException($"a record must not have a field with the name '{name}'");
             }
 
-            if (!_fields.TryAdd(name, NotNull.Checked(value)))
+            if (!unique.TryAdd(name, NotNull.Checked(value)))
             {
                 throw new QuintValueException($"a record must not contain the field '{name}' twice");
             }
         }
+
+        Fields = new ReadOnlyDictionary<string, QuintValue>(unique);
     }
 
     /// <summary>The fields.</summary>
-    public IReadOnlyDictionary<string, QuintValue> Fields => _fields;
+    public IReadOnlyDictionary<string, QuintValue> Fields { get; }
 
     private protected override string TypeName => "a record";
 
     /// <inheritdoc/>
-    public bool Equals(QuintRecord? other) => other is not null && Unordered.Equal(_fields, other._fields);
+    public bool Equals(QuintRecord? other) => other is not null && Unordered.Equal(Fields, other.Fields);
 
     /// <inheritdoc/>
-    public override int GetHashCode() => Unordered.Hash(_fields);
+    public override int GetHashCode() => Unordered.Hash(Fields);
 }
 
 /// <summary>A variant of a sum type, for example <c>Circle(3)</c>.</summary>
@@ -276,12 +283,13 @@ file static class NotNull
 
 file static class Unordered
 {
-    public static bool Equal<TKey>(Dictionary<TKey, QuintValue> left, Dictionary<TKey, QuintValue> right)
+    public static bool Equal<TKey>(
+        IReadOnlyDictionary<TKey, QuintValue> left, IReadOnlyDictionary<TKey, QuintValue> right)
         where TKey : notnull =>
         left.Count == right.Count
         && left.All(entry => right.TryGetValue(entry.Key, out var value) && entry.Value.Equals(value));
 
-    public static int Hash<TKey>(Dictionary<TKey, QuintValue> entries)
+    public static int Hash<TKey>(IReadOnlyDictionary<TKey, QuintValue> entries)
         where TKey : notnull =>
         entries.Aggregate(entries.Count, (hash, entry) => hash ^ HashCode.Combine(entry.Key, entry.Value));
 }

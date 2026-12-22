@@ -52,7 +52,7 @@ public class DriverProcessTests
             (CounterStep(1, "Decrement", 2), """{"ok": false, "error": "the counter must not be negative"}"""),
             (Shutdown, Ok));
         Assert.Equal(0, await driver.End());
-        Assert.Contains("LimitedCounter.Decrement", driver.Errors);
+        await driver.ExpectError("LimitedCounter.Decrement");
     }
 
     [Theory]
@@ -119,9 +119,10 @@ public class DriverProcessTests
             ("""{"op": "step", "trace_index": 0, "step_index": 1, "action": "WriteToStdout", "picks": {}}""", state),
             (Shutdown, Ok));
         Assert.Equal(0, await driver.End());
-        Assert.Contains("noise from Console", driver.Errors);
-        Assert.Contains("noise from a stream", driver.Errors);
-        Assert.Contains("noise from a child", driver.Errors);
+        await driver.ExpectError("noise from Console");
+        await driver.ExpectError("noise from a stream");
+        await driver.ExpectError("noise from native code");
+        await driver.ExpectError("noise from a child");
     }
 
     [Fact]

@@ -32,8 +32,7 @@ internal sealed class DriverProcess : IDisposable
 
     public static DriverProcess Start(params string[] arguments) => new(arguments);
 
-    /// <summary>What the driver has written to standard error so far.</summary>
-    public string Errors
+    private string Errors
     {
         get
         {
@@ -42,6 +41,18 @@ internal sealed class DriverProcess : IDisposable
                 return _errors.ToString();
             }
         }
+    }
+
+    /// <summary>Waits until the driver has written a text to standard error, which is read in the background.</summary>
+    public async Task ExpectError(string text)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!Errors.Contains(text, StringComparison.Ordinal) && waited.Elapsed < s_timeout)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Contains(text, Errors);
     }
 
     /// <summary>Sends each request after the reply to the one before it, and checks each reply.</summary>

@@ -212,9 +212,28 @@ public class RequestLoopTests
     [Fact]
     public void Init_that_reuses_a_driver_is_an_error()
     {
-        var driver = new EchoDriver();
-        var (replies, _) = Run(_ => driver, Hello, Init(), Init(), Shutdown);
-        AssertError("new driver", replies[2]);
+        EchoDriver[] pool = [new(), new()];
+        var next = 0;
+        var (replies, _) = Run(_ => pool[next++ % 2], Hello, Init(), Init(trace: 1), Init(trace: 2), Shutdown);
+        JsonAssert.Equal(replies[1], replies[2]);
+        AssertError("new driver", replies[3]);
+    }
+
+    [Fact]
+    public void Shutdown_before_hello_is_a_failure()
+    {
+        var (replies, exitCode) = Run(_ => new EchoDriver(), Shutdown);
+        AssertError("before hello", replies[0]);
+        Assert.NotEqual(0, exitCode);
+    }
+
+    [Fact]
+    public void Config_does_not_change_after_its_creation()
+    {
+        var actions = new List<string> { "Act" };
+        var config = new DriverConfig(["x"], actions);
+        actions.Add("Other");
+        Assert.Equal(["Act"], config.KnownActions);
     }
 
     [Fact]
