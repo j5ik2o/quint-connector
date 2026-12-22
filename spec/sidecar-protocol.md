@@ -176,7 +176,9 @@ adapter library prevents this by writing to stdout only in its request loop.
 
 After a malformed reply, the end of stdout, or a timeout, the core sends
 nothing more and kills the driver process and, where the platform allows it,
-its child processes. A failure during the cleanup after a failed replay goes
+its child processes. It does the same when the driver has not exited in time
+after `shutdown`, so no driver is left running when the core exits. A failure
+during the cleanup after a failed replay goes
 to stderr and does not replace the reported failure.
 
 ### 5.1 Timeouts
@@ -184,10 +186,12 @@ to stderr and does not replace the reported failure.
 | Option | Covers | Default |
 | ------ | ------ | ------- |
 | `--init-timeout-ms` | `hello`, and each `init` | 30000 |
-| `--step-timeout-ms` | each `step`, and `shutdown` until the process has exited | 10000 |
+| `--step-timeout-ms` | each `step`, and `shutdown` | 10000 |
 
-The time runs from the start of the request to the end of the reply. Both
-values must be positive integers.
+The time runs from the start of the request to the end of the reply. For
+`shutdown`, it runs until the process has exited and stdout has ended. A
+child process of the driver that keeps stdout open therefore causes a
+timeout. Both values must be positive integers.
 
 ### 5.2 Failure report
 
@@ -242,7 +246,9 @@ has four arguments after splitting, counting the program.
 The core runs the program directly. It does not start a shell, so variables,
 wildcards, pipes, and redirections do not work. A program name without a path
 separator is looked up on `PATH`. On Windows, name a batch file with its
-extension, for example `gradlew.bat`. The driver inherits the working
+extension, for example `gradlew.bat`. Windows runs batch files with
+`cmd.exe`, so the core must escape their arguments for `cmd.exe`, and it must
+not start the driver if it cannot. The driver inherits the working
 directory and the environment of the core.
 
 ## 8. Examples
