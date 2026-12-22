@@ -2,6 +2,7 @@
 name = "quint-connector-cli"
 version = "0.1.0"
 edition = "2021"
+rust-version.workspace = true
 license = "Apache-2.0 OR MIT"
 description = "quint-connector command line: run and replay-file (Phase 1: counter driver only)"
 repository = "https://github.com/j5ik2o/quint-connector"

@@ -2,6 +2,7 @@
 name = "quint-connector-core"
 version = "0.1.0"
 edition = "2021"
+rust-version.workspace = true
 license = "Apache-2.0 OR MIT"
 description = "Multilingual MBT replay core: replay Quint ITF traces against an implementation"
 repository = "https://github.com/j5ik2o/quint-connector"
