@@ -159,10 +159,10 @@ fn a_directory_is_replayed_in_the_order_of_its_numbers() {
 #[cfg(unix)]
 #[test]
 fn a_signal_to_the_core_kills_the_driver() {
-  use crate::support::wait_until;
+  use crate::support::{ending_signals, wait_until};
   use std::os::unix::process::ExitStatusExt;
 
-  for (name, signal) in [("INT", 2), ("TERM", 15)] {
+  for (name, signal) in ending_signals() {
     let scratch = Scratch::new();
     let trace = scratch.write("t.itf.json", &counter_trace(1).to_string());
     let mut run =

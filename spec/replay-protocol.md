@@ -152,10 +152,15 @@ generation: if `quint --version` does not match the pinned version,
 generation FAILS with a version mismatch instead of silently using
 another Quint.
 
-Quint does not outlive the core. On Unix, SIGINT and SIGTERM make the
-core kill Quint and all processes that Quint started. On Windows they end
-with the core, however the core ends. When Quint itself ends, the core
-kills the processes that Quint left behind.
+Quint does not outlive the core. On Unix, SIGHUP, SIGINT, and SIGTERM make
+the core kill Quint and all processes that Quint started. A core that starts
+with SIGHUP ignored, for example through `nohup`, goes on ignoring it. On
+Windows they end with the core, however the core ends. When Quint itself
+ends, the core kills the processes that Quint left behind.
+
+The core removes the temporary directory after it has read the traces, and
+also when one of these signals ends it. The directory stays when the core
+ends in another way, for example by SIGKILL, or by Ctrl-C on Windows.
 
 ### 6.2 `replay-file` — replay a committed trace, no Quint needed
 

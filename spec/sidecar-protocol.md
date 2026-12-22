@@ -198,8 +198,8 @@ adapter library prevents this by writing to stdout only in its request loop.
 After a malformed reply, the end of stdout, or a timeout, the core sends
 nothing more and kills the driver process and, where the platform allows it,
 its child processes. It does the same for a driver that speaks another
-`protocol_version`, for a failed `shutdown`, and when SIGINT or SIGTERM
-stops the core. If a driver exits as required after a failed replay, the core
+`protocol_version`, for a failed `shutdown`, and when SIGHUP, SIGINT, or
+SIGTERM stops the core. If a driver exits as required after a failed replay, the core
 still kills the child processes that it left. No driver is therefore left running when the core exits. A
 failure during the cleanup after a failed replay goes to stderr and does not
 replace the reported failure.

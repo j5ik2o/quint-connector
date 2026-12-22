@@ -1,18 +1,23 @@
 //! The process of Quint in `run`, with a stand-in for Quint.
 
-use crate::support::{example, quoted, start, wait_until, Run, Scratch};
+use crate::support::{example, quoted, start_with, wait_until, Run, Scratch};
 use serde_json::json;
+use std::process::Command;
 
-fn run_quint<'a>(scratch: &'a Scratch, main: &str) -> Run<'a> {
+fn core() -> Command {
+  Command::new(env!("CARGO_BIN_EXE_quint-connector"))
+}
+
+fn run_quint<'a>(core: Command, scratch: &'a Scratch, main: &str) -> Run<'a> {
   let quint = example("fake_quint").display().to_string();
   let driver = quoted(&example("faulty_driver"));
   let args = ["run", "--json", "--quint", &quint, "--spec", "s.qnt", "--main", main, "--seed", "0x51ab"];
-  start(scratch, &[&args[..], &["--n-traces", "1", "--driver-cmd", &driver]].concat())
+  start_with(core, scratch, &[&args[..], &["--n-traces", "1", "--driver-cmd", &driver]].concat())
 }
 
 /// A run in which Quint and a process without a parent never end.
-fn start_hanging(scratch: &Scratch) -> Run<'_> {
-  let run = run_quint(scratch, "hang");
+fn start_hanging(core: Command, scratch: &Scratch) -> Run<'_> {
+  let run = run_quint(core, scratch, "hang");
   // Quint takes this lock when the other process runs and has lost its parent.
   wait_until("Quint and its child run", || scratch.is_alive("alive-quint"));
   run
@@ -20,16 +25,36 @@ fn start_hanging(scratch: &Scratch) -> Run<'_> {
 
 #[cfg(unix)]
 #[test]
-fn a_signal_to_the_core_kills_quint_and_a_process_without_a_parent() {
+fn a_signal_to_the_core_kills_quint_and_a_process_without_a_parent_and_removes_the_traces() {
+  use crate::support::ending_signals;
   use std::os::unix::process::ExitStatusExt;
 
-  for (name, signal) in [("INT", 2), ("TERM", 15)] {
+  for (name, signal) in ending_signals() {
     let scratch = Scratch::new();
-    let mut run = start_hanging(&scratch);
+    let mut run = start_hanging(core(), &scratch);
+    assert_eq!(scratch.temporary_files(), 1);
     run.signal(name);
     assert_eq!(run.child.wait().unwrap().signal(), Some(signal));
     scratch.assert_no_process_left(&["alive-child", "alive-quint"]);
+    assert_eq!(scratch.temporary_files(), 0, "after SIG{name}");
   }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_core_that_starts_with_an_ignored_sighup_goes_on_ignoring_it() {
+  use std::os::unix::process::ExitStatusExt;
+
+  let mut core = Command::new("/bin/sh");
+  core.args(["-c", r#"trap "" HUP; exec "$0" "$@""#, env!("CARGO_BIN_EXE_quint-connector")]);
+  let scratch = Scratch::new();
+  let mut run = start_hanging(core, &scratch);
+  run.signal("HUP");
+  // The core would handle SIGHUP first, because it arrives first.
+  run.signal("TERM");
+  assert_eq!(run.child.wait().unwrap().signal(), Some(15));
+  scratch.assert_no_process_left(&["alive-child", "alive-quint"]);
+  assert_eq!(scratch.temporary_files(), 0);
 }
 
 // Windows has no signal that a program can catch when another one ends it.
@@ -37,7 +62,7 @@ fn a_signal_to_the_core_kills_quint_and_a_process_without_a_parent() {
 #[test]
 fn the_end_of_the_core_kills_quint_and_a_process_without_a_parent() {
   let scratch = Scratch::new();
-  let mut run = start_hanging(&scratch);
+  let mut run = start_hanging(core(), &scratch);
   run.child.kill().unwrap();
   run.child.wait().unwrap();
   scratch.assert_no_process_left(&["alive-child", "alive-quint"]);
@@ -46,7 +71,7 @@ fn the_end_of_the_core_kills_quint_and_a_process_without_a_parent() {
 #[test]
 fn a_process_that_quint_leaves_behind_is_killed_and_the_run_passes() {
   let scratch = Scratch::new();
-  let output = run_quint(&scratch, "leave-child").finish();
+  let output = run_quint(core(), &scratch, "leave-child").finish();
   let traces = json!([{"trace_index": 0, "steps_checked": 0}]);
   assert_eq!(output.report(), json!({"outcome": "pass", "seed": "0x51ab", "traces": traces}), "{}", output.stderr);
   assert_eq!(output.code, Some(0));
@@ -56,7 +81,7 @@ fn a_process_that_quint_leaves_behind_is_killed_and_the_run_passes() {
 #[test]
 fn an_error_of_quint_is_reported() {
   let scratch = Scratch::new();
-  let output = run_quint(&scratch, "fail").finish();
+  let output = run_quint(core(), &scratch, "fail").finish();
   assert_eq!((output.code, output.stdout.as_str()), (Some(1), ""));
   for text in ["quint run --mbt failed with status exit ", ": 3: a type error in the specification", "(seed 0x51ab)"] {
     assert!(output.stderr.contains(text), "{:?} lacks {text:?}", output.stderr);
@@ -66,7 +91,7 @@ fn an_error_of_quint_is_reported() {
 #[test]
 fn a_damaged_file_of_quint_is_reported_with_the_seed() {
   let scratch = Scratch::new();
-  let output = run_quint(&scratch, "damage").finish();
+  let output = run_quint(core(), &scratch, "damage").finish();
   assert_eq!((output.code, output.stdout.as_str()), (Some(1), ""));
   for text in ["cannot parse trace file", "(seed 0x51ab)"] {
     assert!(output.stderr.contains(text), "{:?} lacks {text:?}", output.stderr);
