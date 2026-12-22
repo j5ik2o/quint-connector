@@ -9,18 +9,17 @@
 //!   filesystem, no process spawning, no clock, no randomness.
 //!   This is the part Lean can prove.
 //! - [`shell`]: the Imperative Shell. Thin: Quint CLI invocation,
-//!   file reading, and (in Phase 2) adapter communication.
+//!   file reading, and the exchange with a driver process.
 //!
 //! This crate is NOT official quint-connect. Official quint-connect
 //! is Rust-only; quint-connector is the multilingual core, with one
-//! Rust core and thin per-language adapters. Java/C# adapters are
-//! NOT in this phase (Phase 0/1).
+//! Rust core and thin per-language adapters.
 
 pub mod domain;
 pub mod shell;
 
 pub use domain::{
-  parse_trace, replay_trace, Config, Divergence, Driver, ItfState, ItfTrace, MissingFrom, QuintValue, ReplayError,
-  ReplayOutcome, State, Step,
+  parse_trace, replay_trace, Config, Divergence, Driver, ItfState, ItfTrace, MissingFrom, Position, QuintValue,
+  ReplayError, ReplayOutcome, State, Step, TraceError,
 };
 pub use shell::{ShellError, PINNED_QUINT_VERSION};
