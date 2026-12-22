@@ -109,7 +109,7 @@ impl CounterDriver {
         match pick.as_option() {
             Ok(Some(value)) => value
                 .as_int()
-                .map(|n| n.clone())
+                .cloned()
                 .map_err(|e| format!("\"amount\" pick is not an integer: {e}")),
             Ok(None) => Err("step has amount = None, but the action needs an amount".to_string()),
             Err(e) => Err(format!("\"amount\" pick is not an Option: {e}")),

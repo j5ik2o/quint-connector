@@ -59,6 +59,21 @@ pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
     Ok(version)
 }
 
+/// Parameters for [`generate_traces`], grouped in one struct so the
+/// call stays readable (eight separate arguments trip
+/// `clippy::too_many_arguments`).
+#[derive(Clone, Debug)]
+pub struct GenerateTracesArgs<'a> {
+    pub quint_bin: &'a str,
+    pub spec_path: &'a Path,
+    pub main_module: &'a str,
+    pub seed: &'a str,
+    pub max_samples: u32,
+    pub max_steps: u32,
+    pub n_traces: u32,
+    pub out_dir: &'a Path,
+}
+
 /// Generate ITF traces with `quint run --mbt` into `out_dir`.
 /// Returns the generated trace files, in order.
 ///
@@ -66,16 +81,15 @@ pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
 /// `trace_{seq}.itf.json` when `--out-itf` ends in `{seq}`; this
 /// function passes exactly that pattern and collects the files it
 /// finds afterwards, sorted by name.
-pub fn generate_traces(
-    quint_bin: &str,
-    spec_path: &Path,
-    main_module: &str,
-    seed: &str,
-    max_samples: u32,
-    max_steps: u32,
-    n_traces: u32,
-    out_dir: &Path,
-) -> Result<Vec<PathBuf>, ShellError> {
+pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, ShellError> {
+    let quint_bin = args.quint_bin;
+    let spec_path = args.spec_path;
+    let main_module = args.main_module;
+    let seed = args.seed;
+    let max_samples = args.max_samples;
+    let max_steps = args.max_steps;
+    let n_traces = args.n_traces;
+    let out_dir = args.out_dir;
     check_quint_version(quint_bin)?;
     std::fs::create_dir_all(out_dir)
         .map_err(|e| ShellError(format!("cannot create {}: {e}", out_dir.display())))?;
@@ -118,8 +132,8 @@ pub fn generate_traces(
     traces.sort();
     if traces.is_empty() {
         return err(
-            "quint run --mbt succeeded but produced no trace files; the spec may be unsatisfiable or the main module wrong",
-        );
+      "quint run --mbt succeeded but produced no trace files; the spec may be unsatisfiable or the main module wrong",
+    );
     }
     if traces.len() as u32 != n_traces {
         return err(format!(

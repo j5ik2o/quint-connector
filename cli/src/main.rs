@@ -17,7 +17,9 @@ use counter_example::CounterDriver;
 use quint_connector_core::domain::itf::parse_trace;
 use quint_connector_core::domain::replay::{replay_trace, ReplayError};
 use quint_connector_core::domain::seed::resolve_seed;
-use quint_connector_core::shell::quint::{generate_traces, PINNED_QUINT_VERSION};
+use quint_connector_core::shell::quint::{
+    generate_traces, GenerateTracesArgs, PINNED_QUINT_VERSION,
+};
 use quint_connector_core::shell::trace_file::read_trace_file;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -147,16 +149,16 @@ fn run_command(args: &Args) -> ExitCode {
         .unwrap_or(0);
     let out_dir =
         std::env::temp_dir().join(format!("quint-connector-{}-{nanos:x}", std::process::id()));
-    let traces = match generate_traces(
-        &quint_bin,
-        &spec,
-        &main_module,
-        &seed,
+    let traces = match generate_traces(&GenerateTracesArgs {
+        quint_bin: &quint_bin,
+        spec_path: &spec,
+        main_module: &main_module,
+        seed: &seed,
         max_samples,
         max_steps,
         n_traces,
-        &out_dir,
-    ) {
+        out_dir: &out_dir,
+    }) {
         Ok(traces) => traces,
         Err(e) => return fail(&format!("{e}")),
     };

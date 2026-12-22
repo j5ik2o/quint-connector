@@ -110,7 +110,10 @@ pub enum ReplayError {
         reason: String,
     },
     /// The implementation state diverged from the specification state.
-    Divergence(Divergence),
+    /// Boxed: the payload holds two arbitrary-precision values, so
+    /// the unboxed variant would make every `Result<_, ReplayError>`
+    /// large (see `clippy::result_large_err`).
+    Divergence(Box<Divergence>),
 }
 
 impl fmt::Display for ReplayError {
@@ -122,26 +125,32 @@ impl fmt::Display for ReplayError {
                 trace_index,
                 step_index,
                 reason,
-            } => write!(
-                f,
-                "trace {trace_index} step {step_index} is unreadable: {reason}"
-            ),
+            } => {
+                write!(
+                    f,
+                    "trace {trace_index} step {step_index} is unreadable: {reason}"
+                )
+            }
             ReplayError::UnknownAction {
                 trace_index,
                 step_index,
                 action,
-            } => write!(
-                f,
-                "trace {trace_index} step {step_index}: unknown action {action:?}"
-            ),
+            } => {
+                write!(
+                    f,
+                    "trace {trace_index} step {step_index}: unknown action {action:?}"
+                )
+            }
             ReplayError::DriverError {
                 trace_index,
                 step_index,
                 reason,
-            } => write!(
-                f,
-                "trace {trace_index} step {step_index}: driver error: {reason}"
-            ),
+            } => {
+                write!(
+                    f,
+                    "trace {trace_index} step {step_index}: driver error: {reason}"
+                )
+            }
             ReplayError::Divergence(d) => write!(f, "{d}"),
         }
     }
@@ -289,7 +298,7 @@ where
             }
         })?;
     if let Some(d) = compare_states(trace_index, 0, "init", &actual, &expected, config) {
-        return Err(ReplayError::Divergence(d));
+        return Err(ReplayError::Divergence(Box::new(d)));
     }
 
     let steps = steps_of(trace, trace_index)?;
@@ -327,7 +336,7 @@ where
             &expected,
             config,
         ) {
-            return Err(ReplayError::Divergence(d));
+            return Err(ReplayError::Divergence(Box::new(d)));
         }
     }
 

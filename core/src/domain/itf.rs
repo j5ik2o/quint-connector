@@ -196,10 +196,7 @@ pub fn parse_trace(text: &str) -> Result<ItfTrace, ItfError> {
     if let Some(meta) = top.get("#meta") {
         if let Some(status) = meta.get("status") {
             if status.as_str() != Some("ok") {
-                return err(format!(
-                    "trace status is not \"ok\": {}",
-                    status.to_string()
-                ));
+                return err(format!("trace status is not \"ok\": {status}"));
             }
         }
     }
