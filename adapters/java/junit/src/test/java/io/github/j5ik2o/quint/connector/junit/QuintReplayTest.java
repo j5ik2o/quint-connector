@@ -322,6 +322,50 @@ class QuintReplayTest {
   }
 
   @Test
+  void anInterruptEndsQuintAndLeavesNoTrace() throws Exception {
+    List<String> command = HangingQuint.run(directory);
+    AtomicReference<Throwable> thrown = new AtomicReference<>();
+    Thread test =
+        new Thread(
+            () -> {
+              try {
+                CoreProcess.run(command);
+              } catch (Exception e) {
+                thrown.set(e);
+              }
+            });
+    test.start();
+    HangingQuint.Started quint = HangingQuint.await(directory);
+    assertTrue(Files.exists(quint.traces()));
+
+    test.interrupt();
+    test.join(20_000);
+
+    assertEquals(InterruptedException.class, thrown.get().getClass());
+    assertEnded(quint);
+  }
+
+  @Test
+  void theEndOfTheJvmEndsQuintAndLeavesNoTrace() throws Exception {
+    List<String> command =
+        QuintReplay.javaCommand(System.getProperty("java.class.path"), EndingTestProcess.class);
+    command.add(1, "-Dconformance=" + System.getProperty("conformance"));
+    command.add(directory.toString());
+    Process jvm = new ProcessBuilder(command).inheritIO().start();
+    assertTrue(jvm.waitFor(60, TimeUnit.SECONDS));
+    assertEquals(0, jvm.exitValue());
+    assertEnded(HangingQuint.await(directory));
+  }
+
+  private static void assertEnded(HangingQuint.Started quint) throws Exception {
+    Optional<ProcessHandle> process = ProcessHandle.of(quint.pid());
+    if (process.isPresent()) {
+      process.get().onExit().get(10, TimeUnit.SECONDS);
+    }
+    assertFalse(Files.exists(quint.traces()), quint.traces().toString());
+  }
+
+  @Test
   void aProcessThatHoldsTheOutputDoesNotHideTheReport() throws Exception {
     List<String> command =
         QuintReplay.javaCommand(System.getProperty("java.class.path"), FaultyDriver.class);

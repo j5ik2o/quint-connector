@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,36 @@ var behaviours = map[string]func() error{
 		return nil
 	},
 	"fail-in-close": nil,
+}
+
+// runHangingQuint stands in for Quint. It starts a trace, sends the directory of the traces, and never ends.
+func runHangingQuint() {
+	if os.Getenv(quintVariable) == "" || len(os.Args) < 2 {
+		return
+	}
+	switch os.Args[1] {
+	case "--version":
+		version, err := os.ReadFile("../../../QUINT_VERSION")
+		if err != nil {
+			panic(err)
+		}
+		fmt.Print(string(version))
+		os.Exit(0)
+	case "run":
+		pattern := os.Args[slices.Index(os.Args, "--out-itf")+1]
+		// The file stays open, because Windows does not remove an open file.
+		trace, err := os.Create(strings.Replace(pattern, "{seq}", "0", 1))
+		if err != nil {
+			panic(err)
+		}
+		test, err := net.Dial("tcp", os.Getenv(addressVariable))
+		if err != nil {
+			panic(err)
+		}
+		fmt.Fprintln(test, filepath.Dir(pattern))
+		time.Sleep(time.Hour)
+		trace.Close()
+	}
 }
 
 func newSpecial(behaviour func() error) quint.InitFunc {

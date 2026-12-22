@@ -3,7 +3,10 @@
 package quint_test
 
 import (
+	"bufio"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -21,6 +24,7 @@ import (
 const (
 	fakeVariable   = "QUINT_CONNECTOR_TEST_FAKE"
 	handleVariable = "QUINT_CONNECTOR_TEST_HANDLE"
+	quintVariable  = "QUINT_CONNECTOR_TEST_QUINT"
 	onePass        = `{"outcome":"pass","traces":[{"trace_index":0,"steps_checked":1}]}`
 )
 
@@ -261,16 +265,27 @@ func TestHangingReplay(t *testing.T) {
 	if os.Getenv(handleVariable) != "" {
 		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
 	}
+	if os.Getenv(quintVariable) != "" {
+		quint.Run{Driver: quint.TestBinary("counter"), Spec: "replay_test.go", Main: "main", Quint: os.Args[0]}.MustPass(t)
+	}
 	quint.ReplayFile{Driver: quint.TestBinary("hang"), Traces: []string{writeTrace(t)},
 		Options: quint.Options{StepTimeout: time.Hour}}.MustPass(t)
 }
 
-func TestStoppedTestStopsTheDriver(t *testing.T) {
+func TestStoppedTestStopsTheDriver(t *testing.T) { testStop(t, false) }
+
+func TestStoppedTestStopsQuintAndLeavesNoTrace(t *testing.T) { testStop(t, true) }
+
+// testStop stops a test while the driver hangs, or while Quint generates traces.
+func testStop(t *testing.T, inQuint bool) {
 	t.Parallel()
 	const timeLimit, handled = "at the time limit", "SIGINT that the test handles"
 	stops := map[string]os.Signal{timeLimit: nil}
 	if runtime.GOOS == "windows" {
-		stops["killed"] = os.Kill
+		if !inQuint {
+			// Nothing can remove the traces after this.
+			stops["killed"] = os.Kill
+		}
 	} else {
 		stops["SIGINT"] = syscall.SIGINT
 		stops["SIGTERM"] = syscall.SIGTERM
@@ -297,6 +312,9 @@ func TestStoppedTestStopsTheDriver(t *testing.T) {
 			if name == handled {
 				test.Env = append(test.Env, handleVariable+"=1")
 			}
+			if inQuint {
+				test.Env = append(test.Env, quintVariable+"=1")
+			}
 			var output strings.Builder
 			test.Stdout, test.Stderr = &output, &output
 			test.WaitDelay = time.Second
@@ -314,6 +332,18 @@ func TestStoppedTestStopsTheDriver(t *testing.T) {
 				t.Fatalf("the driver did not start: %v\n%s", <-ended, &output)
 			}
 			defer driver.Close()
+			lines := bufio.NewReader(driver)
+			var traces string
+			if inQuint {
+				line, err := lines.ReadString('\n')
+				if err != nil {
+					t.Fatal(err)
+				}
+				traces = strings.TrimSpace(line)
+				if _, err := os.Stat(traces); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if stop != nil {
 				if err := test.Process.Signal(stop); err != nil {
 					t.Error(err)
@@ -322,10 +352,15 @@ func TestStoppedTestStopsTheDriver(t *testing.T) {
 			if err := <-ended; err == nil {
 				t.Error("the test passed")
 			}
-			// The driver never writes, so the read ends when the process ends.
+			// The process writes nothing more, so the read ends when it ends.
 			driver.SetReadDeadline(time.Now().Add(10 * time.Second))
-			if _, err := driver.Read(make([]byte, 1)); err == nil || os.IsTimeout(err) {
-				t.Errorf("the driver still runs: %v", err)
+			if _, err := lines.ReadByte(); err == nil || os.IsTimeout(err) {
+				t.Errorf("the process still runs: %v", err)
+			}
+			if inQuint {
+				if _, err := os.Stat(traces); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("the traces stay in %s: %v", traces, err)
+				}
 			}
 			switch name {
 			case timeLimit:

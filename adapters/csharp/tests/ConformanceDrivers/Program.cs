@@ -25,8 +25,11 @@ switch (args)
     case ["hanging", var processIds]:
         DriverHost.Run(CounterDriver.Config, _ => HangingDriver.Init(processIds));
         break;
+    case ["hanging-quint", var file, .. var arguments]:
+        HangingQuint.Run(file, arguments);
+        break;
     default:
-        Console.Error.WriteLine("usage: ConformanceDrivers (counter | values) [--broken] | limited | noisy | hanging <file>");
+        Console.Error.WriteLine("usage: ConformanceDrivers (counter | values) [--broken] | limited | noisy | hanging <file> | hanging-quint <file> <arguments>");
         return 2;
 }
 

@@ -122,6 +122,28 @@ public class QuintReplayTests
     }
 
     [Fact]
+    public async Task Cancellation_stops_quint_and_leaves_no_trace()
+    {
+        using var directory = new TemporaryDirectory();
+        var file = directory.File("started");
+        using var cancellation = new CancellationTokenSource();
+        var run = CoreProcess.Run(
+            CoreLocator.Find(null, Environment.GetEnvironmentVariable, AppContext.BaseDirectory).Path,
+            [
+                "run", "--quint", HangingRun.CreateQuint(Path.GetDirectoryName(file)!, file), "--spec", "s.qnt",
+                "--main", "m", "--driver-cmd", "none", "--json",
+            ],
+            cancellation.Token);
+        var quint = await HangingRun.Read(file);
+        Assert.True(Directory.Exists(quint.Traces));
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        await quint.AssertEnded();
+    }
+
+    [Fact]
     public async Task Cancellation_stops_quint_and_a_process_without_a_parent()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the stand-in for Quint is a shell script");
