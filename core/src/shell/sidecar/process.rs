@@ -18,6 +18,10 @@ const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(5);
 /// stdout. The status only improves the message.
 const EXIT_STATUS_GRACE: Duration = Duration::from_secs(1);
 
+/// The longest reply that the core accepts, in bytes. Without a limit, a
+/// driver that never ends its line would fill the memory of the core.
+const MAX_REPLY_BYTES: u64 = 64 << 20;
+
 /// The time limit of one operation.
 pub struct Deadline {
   start: Instant,
@@ -37,6 +41,7 @@ impl Deadline {
 enum Event {
   /// One line, without its line ending.
   Line(Vec<u8>),
+  TooLong,
   /// Stdout ended inside a line.
   Unterminated,
   Ended,
@@ -68,8 +73,7 @@ impl DriverProcess {
     let mut child = spawn(&mut wrapped).map_err(cannot_start)?;
     let (stdin, stdout) = (child.stdin().take(), child.stdout().take());
     let (requests, written) = channel();
-    // Bounded, so that a driver that writes without end cannot fill the
-    // memory of the core.
+    // Bounded, so that lines that nobody reads do not pile up.
     let (sender, events) = sync_channel(1);
     let process = DriverProcess { child, requests: Some(requests), events, finished: false };
     let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
@@ -90,6 +94,7 @@ impl DriverProcess {
     }
     match self.next_event(deadline)? {
       | Event::Line(line) => Ok(line),
+      | Event::TooLong => Err(format!("malformed reply: longer than {MAX_REPLY_BYTES} bytes")),
       | Event::Unterminated => Err(self.describe_end("the driver ended its stdout inside a reply", deadline)),
       | Event::Ended => Err(self.describe_end("the driver ended its stdout before the reply", deadline)),
       | Event::ReadFailed(e) => Err(format!("cannot read the reply: {e}")),
@@ -102,7 +107,7 @@ impl DriverProcess {
     self.requests = None;
     match self.next_event(deadline).map_err(|e| format!("{e} after the shutdown reply"))? {
       | Event::Ended => {},
-      | Event::Line(_) | Event::Unterminated => {
+      | Event::Line(_) | Event::TooLong | Event::Unterminated => {
         return Err("the driver wrote more after the shutdown reply".to_string())
       },
       | Event::ReadFailed(e) => return Err(format!("cannot read stdout to its end: {e}")),
@@ -248,7 +253,7 @@ fn read_replies(stdout: impl Read, events: &SyncSender<Event>) {
   let mut stdout = BufReader::new(stdout);
   loop {
     let mut line = Vec::new();
-    let event = match stdout.read_until(b'\n', &mut line) {
+    let event = match stdout.by_ref().take(MAX_REPLY_BYTES).read_until(b'\n', &mut line) {
       | Ok(0) => Event::Ended,
       | Ok(_) if line.pop() == Some(b'\n') => {
         if line.last() == Some(&b'\r') {
@@ -256,6 +261,7 @@ fn read_replies(stdout: impl Read, events: &SyncSender<Event>) {
         }
         Event::Line(line)
       },
+      | Ok(read) if read as u64 == MAX_REPLY_BYTES => Event::TooLong,
       | Ok(_) => Event::Unterminated,
       | Err(e) => Event::ReadFailed(e),
     };

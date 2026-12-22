@@ -33,7 +33,8 @@ sends it the specification state.
   writes replies to its stdout.
 - A message is one JSON object on one line, in UTF-8 without a byte order
   mark, ended by `\n`. A `\r` before the `\n` is accepted. An empty line
-  is malformed, and so is a last line without `\n`.
+  is malformed, and so is a last line without `\n`. The core also rejects a
+  reply of more than 64 MiB as malformed.
 - The core sends one request and waits for its reply before it sends the
   next one. The driver writes exactly one reply for each request, after it
   has read that request, and writes nothing else.

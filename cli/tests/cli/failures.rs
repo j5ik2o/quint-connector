@@ -121,6 +121,7 @@ fn a_malformed_reply_fails_and_nothing_more_is_sent() {
   for (_, reply, reason) in cases {
     assert_fails("step:1:1", "reply", reply, &at_step("DriverError"), reason, false);
   }
+  assert_fails("step:1:1", "endless-line", "", &at_step("DriverError"), "longer than 67108864 bytes", false);
   assert_fails("init:1", "reply", "log", &at_init("DriverError"), "malformed reply", false);
   assert_fails("hello", "reply", "log", &outside("DriverError"), "malformed reply", false);
   let without_version = r#"{"ok": true, "compare_fields": ["count"], "known_actions": ["Increment"]}"#;

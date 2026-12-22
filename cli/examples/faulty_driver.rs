@@ -91,6 +91,9 @@ fn main() {
       },
       | "extra" => write(&format!("{reply}{text}\n")),
       | "crlf" => write(&reply.replace('\n', "\r\n")),
+      | "endless-line" => loop {
+        write(&"x".repeat(1 << 20));
+      },
       | "exit" => exit(text.parse().unwrap()),
       | "exit-after-reply" => {
         write(&reply);
