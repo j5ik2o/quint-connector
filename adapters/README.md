@@ -8,6 +8,7 @@ Thin per-language adapters for quint-connector.
 | Dart and Flutter | [`flutter/`](flutter/README.md), with a helper for `dart test` and `flutter test` |
 | C# | [`csharp/`](csharp/README.md), with an xUnit helper |
 | TypeScript, JavaScript | [`typescript/`](typescript/README.md), with a helper for Vitest |
+| C | [`c/`](c/README.md), with a CTest helper |
 
 To start, install the `quint-connector` program, write a driver, and
 replay your traces from a test. The quick start for
@@ -16,7 +17,7 @@ replay your traces from a test. The quick start for
 [TypeScript and JavaScript](typescript/README.md#quick-start) shows each step, and the
 [inventory sample](../examples/inventory/README.md) has projects to copy.
 
-Phase 3 also adds C and Flutter. The Rust core starts the driver as a child process, and the
+The Rust core starts the driver as a child process, and the
 adapter answers its requests as defined in
 [`spec/sidecar-protocol.md`](../spec/sidecar-protocol.md). That document
 is enough to write an adapter.

@@ -14,6 +14,7 @@ language has its own sample that uses them:
 | Dart and Flutter | [`examples/flutter`](../flutter/README.md) |
 | C# | [`examples/csharp`](../csharp/README.md) |
 | TypeScript | [`examples/typescript`](../typescript/README.md) |
+| C | [`examples/c`](../c/README.md) |
 
 ## The idea
 

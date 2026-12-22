@@ -58,6 +58,7 @@ quint-connector/
     flutter/             # Dart library for drivers, and a helper for dart test and flutter test
     csharp/              # C# library for drivers, and an xUnit helper
     typescript/          # TypeScript and JavaScript library for drivers, and a test helper
+    c/                   # C library for drivers, and a CTest helper
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
@@ -66,6 +67,7 @@ quint-connector/
   examples/flutter/      # the inventory sample in Dart and Flutter
   examples/csharp/       # the inventory sample in C#
   examples/typescript/   # the inventory sample in TypeScript
+  examples/c/            # the inventory sample in C
 ```
 
 The Functional Core (`core/src/domain/`) contains no I/O, no
@@ -123,6 +125,7 @@ a driver, and reading a failure. Copy the implementation in your language:
 - [Dart and Flutter](examples/flutter/README.md), with `flutter test`
 - [C#](examples/csharp/README.md), with xUnit
 - [TypeScript](examples/typescript/README.md), with Vitest
+- [C](examples/c/README.md), with CTest
 
 ## Usage
 
@@ -202,8 +205,6 @@ diverged: expected 0, actual 1`.
 
 ## What is NOT in this phase
 
-- C adapter (Phase 3). See `adapters/README.md` for
-  the adapters that exist.
 - Lean proofs (Phase 4 in the design doc). The Functional Core is
   written so it can be proved later; no Lean files are included yet.
 - `quint test` / `quint verify` counterexample replay (Phase 4).

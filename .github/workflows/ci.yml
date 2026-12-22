@@ -382,3 +382,68 @@ jobs:
         run: |
           npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
           npm run test:quint
+
+  c:
+    name: C adapter (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            sanitizers: -fsanitize=address,undefined -fno-sanitize-recover=all
+          - os: macos-latest
+            sanitizers: -fsanitize=address,undefined -fno-sanitize-recover=all
+          # MSVC has no undefined-behaviour sanitizer.
+          - os: windows-latest
+            sanitizers: ""
+    defaults:
+      run:
+        shell: bash
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+      CTEST_PARALLEL_LEVEL: 4
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Put the CLI of this repository on PATH
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
+          cargo build --locked --package quint-connector-cli --bins
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - name: Test the optimized build
+        working-directory: adapters/c
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build --config Release
+          ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Test with the sanitizers
+        if: matrix.sanitizers != ''
+        working-directory: adapters/c
+        env:
+          CFLAGS: ${{ matrix.sanitizers }}
+        run: |
+          cmake -S . -B build-sanitizers -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build-sanitizers
+          ctest --test-dir build-sanitizers --output-on-failure --no-tests=error
+      - name: Test the sample
+        working-directory: examples/c
+        env:
+          CFLAGS: ${{ matrix.sanitizers }}
+        run: |
+          cmake -S . -B build -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          cmake --build build --config Debug
+          ctest --test-dir build -C Debug --output-on-failure --no-tests=error
+      # Last, because the steps above must work without Quint.
+      - name: Generate new traces and replay them
+        if: runner.os == 'Linux'
+        working-directory: adapters/c
+        run: |
+          npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
+          cmake -DQUINT_CONNECTOR_TEST_QUINT=ON build
+          ctest --test-dir build -R new_traces --output-on-failure --no-tests=error
