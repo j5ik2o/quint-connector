@@ -87,7 +87,7 @@ function findCore(cli: string | undefined): { program: string; source: string } 
  * Stops the core and removes its files when this process ends in any way, also by SIGKILL. The system then closes the
  * pipe that the watcher reads. A signal for the whole process group, such as Ctrl+C, must not end the watcher first.
  *
- * Windows has no watcher.
+ * Windows has no watcher. There, the core ends with this process, because Node.js puts it in a job object.
  */
 function stopWithThisProcess(core: ChildProcess, directory: string): ChildProcess | undefined {
   if (process.platform === "win32" || core.pid === undefined) {
