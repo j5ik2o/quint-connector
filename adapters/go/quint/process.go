@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// grace is the time that the program has to stop itself and the driver.
+// grace is the time that the program has to stop itself and the driver, and that a signal has to end the test binary.
 const grace = 5 * time.Second
 
 type programResult struct {
