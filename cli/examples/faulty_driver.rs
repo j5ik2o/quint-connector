@@ -101,13 +101,17 @@ fn run() -> Result<(), Box<dyn Error>> {
     stdout.flush()
   };
   let mut session = serve::Session::new(CounterDriver::new(), CounterDriver::config());
+  let mut is_killed_at_shutdown = false;
   for line in io::stdin().lock().lines() {
     let line = line?;
     let request = parse_json(&line)?;
     let name = request_name(&request).ok_or("a request without op")?;
     writeln!(log, "{name}")?;
     let reply = format!("{}\n", session.answer(line.as_bytes()));
-    match if name == at { fault } else { "" } {
+    let fault = if name == at { fault } else { "" };
+    // The core gets a wrong answer to `shutdown`: this one, or the extra line.
+    is_killed_at_shutdown |= fault == "extra" || (fault == "reply" && name == "shutdown");
+    match fault {
       | "" => write(&reply)?,
       | "reply" => write(&format!("{text}\n"))?,
       | "unterminated" => {
@@ -152,6 +156,11 @@ fn run() -> Result<(), Box<dyn Error>> {
       | other => panic!("unknown fault {other}"),
     }
     if name == "shutdown" {
+      if is_killed_at_shutdown {
+        // An exit here would race with the kill. In a coverage build, the kill
+        // could then leave a half-written profile, which fails the report.
+        hang();
+      }
       exit(0);
     }
   }
