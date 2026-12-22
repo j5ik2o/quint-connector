@@ -20,9 +20,13 @@ class SpecialDriver implements Driver {
     return { count: this.#count };
   }
 
-  dispose(): void {
+  async dispose(): Promise<void> {
     if (behaviour === "fail-in-dispose") {
       throw new Error("cannot release");
+    }
+    if (behaviour === "throw-and-hang-in-dispose") {
+      setInterval(() => {}, 1000);
+      await new Promise(() => {});
     }
   }
 }
@@ -48,6 +52,7 @@ async function misbehave(): Promise<void> {
       spawn(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { stdio: "inherit" });
       break;
     case "throw":
+    case "throw-and-hang-in-dispose":
       throw new Error("a reason");
     case "reject-in-background":
       void Promise.reject(new Error("nobody waits"));

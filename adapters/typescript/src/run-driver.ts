@@ -29,6 +29,9 @@ async function serve(streams: ProtocolStreams, session: Session): Promise<number
     if (reply.exitCode !== undefined) {
       return reply.exitCode;
     }
+    if (reply.failed) {
+      await session.abandon();
+    }
   }
   log(new Error("standard input ended without a shutdown request"));
   return 1;
