@@ -78,32 +78,50 @@ public class FakeCoreTests
     }
 
     [Fact]
-    public void Core_is_found_by_the_setting_then_the_variable_then_PATH()
+    public void Core_is_found_by_the_setting_then_the_variable_then_the_package_then_PATH()
     {
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            var onPath = Path.Combine(directory.FullName, OperatingSystem.IsWindows() ? "quint-connector.exe" : "quint-connector");
-            File.WriteAllText(onPath, "");
+            string Program(string parent)
+            {
+                var path = Path.Combine(directory.CreateSubdirectory(parent).FullName, CoreLocator.Name);
+                File.WriteAllText(path, "");
+                return path;
+            }
+
+            var onPath = Program("path");
+            var output = directory.CreateSubdirectory("output").FullName;
             var environment = new Dictionary<string, string?>
             {
-                ["PATH"] = $"{directory.FullName}-missing{Path.PathSeparator}{directory.FullName}",
+                ["PATH"] = $"{directory.FullName}-missing{Path.PathSeparator}{Path.GetDirectoryName(onPath)}",
             };
-            string Find(string? setting) => CoreLocator.Find(setting, environment.GetValueOrDefault);
+            (string, CoreSource) Find(string? setting)
+            {
+                var core = CoreLocator.Find(setting, environment.GetValueOrDefault, output);
+                return (core.Path, core.Source);
+            }
 
-            Assert.Equal(onPath, Find(null));
+            Assert.Equal((onPath, CoreSource.Path), Find(null));
+            // A build for one platform puts the program next to the assemblies. Other builds keep the directories.
+            var forOnePlatform = Program("output");
+            Assert.Equal((forOnePlatform, CoreSource.Package), Find(null));
+            var packaged = Program($"output/runtimes/{CoreLocator.Platform}/native");
+            Assert.Equal((packaged, CoreSource.Package), Find(null));
+            Assert.True(OperatingSystem.IsWindows() || File.GetUnixFileMode(packaged).HasFlag(UnixFileMode.UserExecute));
             environment["QUINT_CONNECTOR_CLI"] = s_program;
-            Assert.Equal(s_program, Find(null));
-            Assert.Equal(onPath, Find(onPath));
-
-            environment.Remove("QUINT_CONNECTOR_CLI");
-            environment["PATH"] = Path.GetRelativePath(Environment.CurrentDirectory, directory.FullName);
-            Assert.True(Path.IsPathFullyQualified(Find(null)));
+            Assert.Equal((s_program, CoreSource.Variable), Find(null));
+            Assert.Equal((onPath, CoreSource.Setting), Find(onPath));
 
             // A wrong setting does not fall back.
             Assert.Contains("ReplayOptions.CliPath", Assert.Throws<ReplayFailedException>(() => Find("missing")).Message);
             environment["QUINT_CONNECTOR_CLI"] = "missing";
             Assert.Contains("QUINT_CONNECTOR_CLI names", Assert.Throws<ReplayFailedException>(() => Find(null)).Message);
+
+            environment.Remove("QUINT_CONNECTOR_CLI");
+            output = directory.FullName;
+            environment["PATH"] = Path.GetRelativePath(Environment.CurrentDirectory, Path.GetDirectoryName(onPath)!);
+            Assert.True(Path.IsPathFullyQualified(Find(null).Item1));
 
             environment.Clear();
             Assert.Contains("cargo install", Assert.Throws<ReplayFailedException>(() => Find(null)).Message);
@@ -111,6 +129,36 @@ public class FakeCoreTests
         finally
         {
             directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Core_of_another_version_is_rejected()
+    {
+        var core = new Core(s_program, CoreSource.Variable);
+        await CoreVersion.Require(core, TestContext.Current.CancellationToken);
+
+        var real = await CoreProcess.Run(s_program, ["--version"], TestContext.Current.CancellationToken);
+        var error = Assert.Throws<ReplayFailedException>(() => CoreVersion.Require(core, real, "0.0.1"));
+        Assert.Equal(
+            $"{s_program} has version {CoreVersion.Library}, but QuintConnector.Xunit has version 0.0.1. Both must "
+            + "have the same version. The program comes from the environment variable QUINT_CONNECTOR_CLI. Unset it to "
+            + "use the packaged program, or name a program of version 0.0.1.",
+            error.Message);
+    }
+
+    [Fact]
+    public void Core_that_does_not_report_its_version_is_rejected()
+    {
+        var core = new Core("quint-connector", CoreSource.Path);
+        var expected = $"quint-connector {CoreVersion.Library} (Quint 0.35.0)";
+        CoreVersion.Require(core, new CoreResult(0, expected + "\r\n", ""), CoreVersion.Library);
+        // The first one is what the program did before it had the option.
+        foreach (var (exitCode, output) in new[] { (2, ""), (0, ""), (1, expected), (0, expected + "\nmore") })
+        {
+            var error = Assert.Throws<ReplayFailedException>(
+                () => CoreVersion.Require(core, new CoreResult(exitCode, output, ""), CoreVersion.Library));
+            Assert.Contains("does not report a version", error.Message);
         }
     }
 

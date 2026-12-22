@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+    <Description>The quint-connector program for Linux, macOS, and Windows, for use by QuintConnector.Xunit.</Description>
+    <!-- The package has only programs. NuGet puts them into the output directory of the test project. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+  <!-- QuintConnectorBundle is the directory that release/bundle.sh writes. -->
+  <ItemGroup Condition="'$(QuintConnectorBundle)' != ''">
+    <None Include="$(QuintConnectorBundle)/programs/**" Pack="true" PackagePath="runtimes/%(RecursiveDir)native/" />
+    <None Include="$(QuintConnectorBundle)/licenses/*" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+  <Target Name="RequireBundle" BeforeTargets="GenerateNuspec">
+    <Error Condition="'$(QuintConnectorBundle)' == ''"
+           Text="Set QuintConnectorBundle, or the package has no program. See RELEASING.md." />
+  </Target>
+</Project>

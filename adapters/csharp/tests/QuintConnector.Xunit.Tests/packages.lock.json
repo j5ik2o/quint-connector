@@ -141,10 +141,14 @@
       "quintconnector": {
         "type": "Project"
       },
+      "quintconnector.cli": {
+        "type": "Project"
+      },
       "quintconnector.xunit": {
         "type": "Project",
         "dependencies": {
           "QuintConnector": "[0.1.0, )",
+          "QuintConnector.Cli": "[0.1.0, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
         }
       }
@@ -289,10 +293,14 @@
       "quintconnector": {
         "type": "Project"
       },
+      "quintconnector.cli": {
+        "type": "Project"
+      },
       "quintconnector.xunit": {
         "type": "Project",
         "dependencies": {
           "QuintConnector": "[0.1.0, )",
+          "QuintConnector.Cli": "[0.1.0, )",
           "xunit.v3.extensibility.core": "[4.0.4, )"
         }
       }

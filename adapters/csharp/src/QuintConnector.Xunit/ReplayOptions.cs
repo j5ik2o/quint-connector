@@ -5,8 +5,9 @@ namespace QuintConnector.Xunit;
 public record ReplayOptions
 {
     /// <summary>
-    /// The <c>quint-connector</c> program. Without it, the environment variable <c>QUINT_CONNECTOR_CLI</c> and
-    /// then <c>PATH</c> decide.
+    /// The <c>quint-connector</c> program. Without it, the environment variable <c>QUINT_CONNECTOR_CLI</c> decides,
+    /// then the package <c>QuintConnector.Cli</c>, and then <c>PATH</c>. Its version must be the version of this
+    /// library.
     /// </summary>
     public string? CliPath { get; init; }
 

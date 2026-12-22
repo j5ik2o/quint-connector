@@ -26,6 +26,9 @@
       },
       "quintconnector": {
         "type": "Project"
+      },
+      "quintconnector.cli": {
+        "type": "Project"
       }
     }
   }
