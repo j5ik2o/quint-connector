@@ -8,9 +8,12 @@
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoWarn>$(NoWarn);NU5128</NoWarn>
   </PropertyGroup>
-  <!-- QuintConnectorBundle is the directory that release/bundle.sh writes. -->
+  <!-- QuintConnectorBundle is the directory "bundle" that release/pack.sh writes. -->
   <ItemGroup Condition="'$(QuintConnectorBundle)' != ''">
-    <None Include="$(QuintConnectorBundle)/programs/**" Pack="true" PackagePath="runtimes/%(RecursiveDir)native/" />
+    <Program Include="linux-x64;linux-arm64;osx-x64;osx-arm64" File="quint-connector" />
+    <Program Include="win-x64" File="quint-connector.exe" />
+    <Program Update="@(Program)" PackagePath="runtimes/%(Identity)/native/" />
+    <None Include="@(Program->'$(QuintConnectorBundle)/programs/%(Identity)/%(File)')" Pack="true" />
     <None Include="$(QuintConnectorBundle)/licenses/*" Pack="true" PackagePath="licenses/" />
   </ItemGroup>
   <Target Name="RequireBundle" BeforeTargets="GenerateNuspec">

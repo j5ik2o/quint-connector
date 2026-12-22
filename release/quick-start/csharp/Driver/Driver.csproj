@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="QuintConnector" Version="$(QUINT_CONNECTOR_VERSION)" />
+  </ItemGroup>
+</Project>
