@@ -3,6 +3,9 @@
 //! `serde_json` keeps the last value of a repeated key and drops the
 //! others. A trace or a message with a repeated key is damaged, so this
 //! parser rejects it at any depth.
+//!
+//! `serde_json` accepts at most 127 nested arrays and objects. That is the
+//! limit in `spec/itf.md` §3.10, which the language adapters share.
 
 use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Number, Value as Json};

@@ -22,6 +22,9 @@ public final class ValueText {
     if (value instanceof Value.TupleValue tuple) {
       return "(" + join(tuple.elements().stream().map(ValueText::of)) + ")";
     }
+    if (value instanceof Value.ListValue list) {
+      return "[" + join(list.elements().stream().map(ValueText::of)) + "]";
+    }
     if (value instanceof Value.SetValue set) {
       return "Set(" + join(set.elements().stream().map(ValueText::of)) + ")";
     }

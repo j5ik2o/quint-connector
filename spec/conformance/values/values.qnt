@@ -24,6 +24,7 @@ module values {
   var labels: int -> str
   var profile: { name: str, active: bool }
   var shape: Shape
+  var rows: List[List[int]]
 
   // The entries of `newer` win over the entries of `older`.
   pure def merge(older: int -> str, newer: int -> str): int -> str =
@@ -48,6 +49,7 @@ module values {
       labels' = Map(),
       profile' = { name: "", active: false },
       shape' = Empty,
+      rows' = [],
     }
   }
 
@@ -56,7 +58,7 @@ module values {
     all {
       number' = newNumber,
       flag' = flag, text' = text, pair' = pair, members' = members,
-      labels' = labels, profile' = profile, shape' = shape,
+      labels' = labels, profile' = profile, shape' = shape, rows' = rows,
     }
   }
 
@@ -65,7 +67,7 @@ module values {
     all {
       flag' = newFlag,
       number' = number, text' = text, pair' = pair, members' = members,
-      labels' = labels, profile' = profile, shape' = shape,
+      labels' = labels, profile' = profile, shape' = shape, rows' = rows,
     }
   }
 
@@ -75,7 +77,7 @@ module values {
     all {
       text' = newText,
       number' = number, flag' = flag, pair' = pair, members' = members,
-      labels' = labels, profile' = profile, shape' = shape,
+      labels' = labels, profile' = profile, shape' = shape, rows' = rows,
     }
   }
 
@@ -84,7 +86,7 @@ module values {
     all {
       pair' = (newPair._2, newPair._1),
       number' = number, flag' = flag, text' = text, members' = members,
-      labels' = labels, profile' = profile, shape' = shape,
+      labels' = labels, profile' = profile, shape' = shape, rows' = rows,
     }
   }
 
@@ -93,7 +95,7 @@ module values {
     all {
       members' = members.union(newMembers),
       number' = number, flag' = flag, text' = text, pair' = pair,
-      labels' = labels, profile' = profile, shape' = shape,
+      labels' = labels, profile' = profile, shape' = shape, rows' = rows,
     }
   }
 
@@ -102,7 +104,7 @@ module values {
     all {
       labels' = merge(labels, newLabels),
       number' = number, flag' = flag, text' = text, pair' = pair,
-      members' = members, profile' = profile, shape' = shape,
+      members' = members, profile' = profile, shape' = shape, rows' = rows,
     }
   }
 
@@ -114,7 +116,7 @@ module values {
     all {
       profile' = { name: newProfile.name, active: not(newProfile.active) },
       number' = number, flag' = flag, text' = text, pair' = pair,
-      members' = members, labels' = labels, shape' = shape,
+      members' = members, labels' = labels, shape' = shape, rows' = rows,
     }
   }
 
@@ -123,7 +125,17 @@ module values {
     all {
       shape' = rotate(newShape),
       number' = number, flag' = flag, text' = text, pair' = pair,
-      members' = members, labels' = labels, profile' = profile,
+      members' = members, labels' = labels, profile' = profile, rows' = rows,
+    }
+  }
+
+  // The choices have an empty list, an empty list in a list, and equal elements.
+  action AppendRows = {
+    nondet newRows = Set([], [[]], [[2, 1], [2, 1], [1, 1]]).oneOf()
+    all {
+      rows' = rows.concat(newRows),
+      number' = number, flag' = flag, text' = text, pair' = pair,
+      members' = members, labels' = labels, profile' = profile, shape' = shape,
     }
   }
 
@@ -136,6 +148,7 @@ module values {
     MergeLabels,
     InvertProfile,
     RotateShape,
+    AppendRows,
   }
 
   run initNumberNeedsMoreThan64BitsTest =

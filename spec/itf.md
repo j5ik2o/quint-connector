@@ -17,7 +17,7 @@ An `.itf.json` file is a JSON object with these fields:
 
 | Field | Meaning |
 | ----- | ------- |
-| `#meta` | Trace metadata. `format` is `"ITF"`. `source` names the `.qnt` file the trace came from. `status` is `"ok"` for a usable trace. Any other status is unreadable: fail, do not replay. |
+| `#meta` | Trace metadata. `format` is `"ITF"`. `source` names the `.qnt` file the trace came from. `status` is `"ok"` for a usable trace. Any other format or status is unreadable: fail, do not replay. A missing key is accepted. |
 | `vars` | List of variable names in the trace. Informational only. It may contain duplicates (Quint 0.35.0 repeats the `mbt::` variables). Do NOT use it to decide which variables exist; read the states. |
 | `states` | Array of states, in order. State 0 is the initial state. A trace with zero states is unreadable: fail, do not report success. |
 
@@ -34,7 +34,7 @@ as state.
 | Variable | Meaning |
 | -------- | ------- |
 | `mbt::actionTaken` | A JSON string naming the first named action the step executed. State 0 (the initial state) has `"init"`. |
-| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `init` and `step` actions to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. |
+| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `init` and `step` actions to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. Any other value is unreadable. |
 
 Rules:
 
@@ -48,6 +48,8 @@ Rules:
   of `step`; in later states the bindings of `init` are `None`.
 - If `mbt::actionTaken` is missing, empty, or not a string, the step is
   unreadable: fail, do not guess an action.
+- Every key of a state that starts with `mbt::` is metadata. A key other than
+  these two is ignored, and it is never compared.
 - If `mbt::nondetPicks` is missing or not an object, the step is
   unreadable: fail, do not assume that there are no picks. A specification
   without `nondet` bindings has an empty object.
@@ -80,8 +82,10 @@ integer in ITF.
   error. This is deliberate: JSON numbers lose precision across
   languages, and ITF requires the `#bigint` tagged object so the
   contract behaves identically in every language.
-- A `#bigint` string is an optional `-` and decimal digits, with no leading
-  zeros. Any other string is a decoding error.
+- A `#bigint` string is an optional `-` and the digits `0` to `9`, with no
+  leading zeros. Zero is `"0"`. Any other string is a decoding error, for
+  example `"-0"`, `"+2"`, `"02"`, and `"0_2"`. Each integer therefore has one
+  spelling, and Quint writes only that one.
 
 ### 3.2 Booleans
 
@@ -91,6 +95,8 @@ integer in ITF.
 ### 3.3 Strings
 
 - A JSON string decodes to the Quint string with the same contents.
+- A string or a name with half of a surrogate pair, such as `"\ud800"`, is an
+  error in both directions. UTF-8 cannot represent it.
 
 ### 3.4 Tuples — `#tup`
 
@@ -98,6 +104,7 @@ integer in ITF.
 - `{"#tup": []}` decodes to the empty tuple. (It also appears as the
   payload of a `None` sum-type value; see §3.6.)
 - The elements are decoded in order. The length is part of the value.
+- A tuple is not a list. See §3.9.
 
 ### 3.5 Sets and maps — `#set` and `#map`
 
@@ -108,6 +115,8 @@ integer in ITF.
   `{decode(k1) -> decode(v1), decode(k2) -> decode(v2)}`. Keys are
   decoded Quint values, not strings. Duplicate keys after decoding
   are a decoding error.
+- An entry of `#map` is an array of exactly two values, a key and its value.
+  This array is part of the `#map` form. It is not a list.
 - The empty set is `{"#set": []}`. The empty map is `{"#map": []}`.
 
 ### 3.6 Sum types — `tag` / `value` records
@@ -131,8 +140,8 @@ A Quint sum type is serialised as a JSON object with exactly the keys
 - A JSON object with no `#`-prefixed key and no `tag` key decodes to
   a record. Each key is a field name; each value is decoded
   recursively. Example: `{"count": {"#bigint": "3"}}` decodes to the
-  record `{count: 3}` — in practice, a whole state decodes to a
-  record of its variables.
+  record `{count: 3}`. A state has the same form, with its own rule for
+  names (see §4).
 - A record with a field literally named `tag` is ambiguous with a sum
   type and is a decoding error unless it also has exactly the keys
   `tag` and `value` (in which case §3.6 applies).
@@ -142,14 +151,55 @@ A Quint sum type is serialised as a JSON object with exactly the keys
 - JSON `null` is not a Quint value. It is a decoding error wherever
   it appears.
 - A JSON object with an unknown `#`-prefixed key (anything other than
-  `#bigint`, `#tup`, `#set`, `#map`, `#meta`) is a decoding error.
+  `#bigint`, `#tup`, `#set`, `#map`) is a decoding error. `#meta` belongs to
+  the trace and to its states. Inside a value it is an error.
+- An object with one of these four keys must have no other key. For example,
+  `{"#bigint": "1", "x": true}` is a decoding error.
 - A JSON object with a repeated key is an error anywhere in the document.
   Many JSON parsers keep only the last value by default.
+
+### 3.9 Lists
+
+Quint writes a list as a plain JSON array, with no `#` key:
+
+| Quint | JSON |
+| ----- | ---- |
+| `[]` | `[]` |
+| `[2, 1, 1]` | `[{"#bigint": "2"}, {"#bigint": "1"}, {"#bigint": "1"}]` |
+| `[[], [true]]` | `[[], [true]]` |
+| `([], 0)` | `{"#tup": [[], {"#bigint": "0"}]}` |
+| `Set([], [2])` | `{"#set": [[], [{"#bigint": "2"}]]}` |
+| `Map([] -> ["a"])` | `{"#map": [[[], ["a"]]]}` |
+| `{ xs: [true] }` | `{"xs": [true]}` |
+| `Bag([])` | `{"tag": "Bag", "value": []}` |
+
+The form is the same in a state and in a pick. A pick of the empty list is
+`{"tag": "Some", "value": []}`.
+
+- `[v1, v2]` decodes to the list `[decode(v1), decode(v2)]`.
+- The elements are decoded in order. The order and the length are part of the
+  value, and an element can occur more than once.
+- A list and a tuple with equal elements are different values. `[]` and
+  `{"#tup": []}` are different too.
+- An array directly under `#tup`, `#set`, or `#map`, and each entry of `#map`,
+  belong to that form. Every other array is a list.
+
+### 3.10 Nesting limit
+
+- A trace file, or a message of `spec/sidecar-protocol.md`, has at most 127
+  nested arrays and objects. A deeper document is an error. The count starts
+  with the outermost object, so `{"a": [[]]}` has 3.
+- The limit protects the stack of recursive decoders. A real trace stays far
+  below it, because Quint has no recursive types.
+- A value has fewer levels around it in a message than in a trace file. A
+  driver can therefore read every value of a trace that the core accepts.
 
 ## 4. State decoding and comparison scope
 
 - A state decodes to a record of Quint values, after removing the
   `#meta` key and the `mbt::` metadata keys.
+- The names of variables and picks are not field names of a record. A name
+  can be `tag`, but a name that starts with `#` is an error.
 - Comparison is by structural equality of the decoded Quint values,
   restricted to the comparison scope: the list of field names the
   specification declares comparable (see `spec/replay-protocol.md`).

@@ -7,6 +7,7 @@ import io.github.j5ik2o.quint.connector.DriverProcess;
 import io.github.j5ik2o.quint.connector.Picks;
 import io.github.j5ik2o.quint.connector.Value;
 import java.math.BigInteger;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -38,6 +39,7 @@ public final class ValuesDriver implements Driver {
     private final Map<BigInteger, String> labels = new HashMap<>();
     private Profile profile = new Profile("", false);
     private Shape shape = new Shape.Empty();
+    private final List<List<BigInteger>> rows = new ArrayList<>();
 
     private Store(BigInteger number) {
       this.number = number;
@@ -54,7 +56,7 @@ public final class ValuesDriver implements Driver {
 
   private static final DriverConfig CONFIG =
       new DriverConfig(
-          List.of("number", "flag", "text", "pair", "members", "labels", "profile", "shape"),
+          List.of("number", "flag", "text", "pair", "members", "labels", "profile", "shape", "rows"),
           List.of(
               "SetNumber",
               "SetFlag",
@@ -63,7 +65,8 @@ public final class ValuesDriver implements Driver {
               "AddMembers",
               "MergeLabels",
               "InvertProfile",
-              "RotateShape"));
+              "RotateShape",
+              "AppendRows"));
 
   private final Store store;
 
@@ -104,6 +107,11 @@ public final class ValuesDriver implements Driver {
             new Profile(profile.field("name").asString(), profile.field("active").asBoolean()));
       }
       case "RotateShape" -> store.rotateShape(shape(picks.get("newShape").asVariant()));
+      case "AppendRows" ->
+          picks
+              .get("newRows")
+              .asList()
+              .forEach(row -> store.rows.add(row.asList().stream().map(Value::asInteger).toList()));
       default -> throw new IllegalArgumentException("unknown action " + action);
     }
   }
@@ -138,7 +146,12 @@ public final class ValuesDriver implements Driver {
                 Map.of(
                     "name", Value.of(store.profile.name()),
                     "active", Value.of(store.profile.active()))),
-        "shape", project(store.shape));
+        "shape", project(store.shape),
+        "rows", Value.list(store.rows.stream().map(ValuesDriver::project).toList()));
+  }
+
+  private static Value project(List<BigInteger> row) {
+    return Value.list(row.stream().map(Value::of).toList());
   }
 
   private static Value project(Shape shape) {

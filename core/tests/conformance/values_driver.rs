@@ -26,6 +26,7 @@ pub struct Values {
   labels: BTreeMap<BigInt, String>,
   profile: (String, bool),
   shape: Shape,
+  rows: Vec<Vec<BigInt>>,
 }
 
 #[derive(Default)]
@@ -88,6 +89,17 @@ fn labels(value: &QuintValue) -> Result<BTreeMap<BigInt, String>, String> {
   }
 }
 
+fn list<T>(value: &QuintValue, item: impl Fn(&QuintValue) -> Result<T, String>) -> Result<Vec<T>, String> {
+  match value {
+    | QuintValue::List(items) => items.iter().map(item).collect(),
+    | other => mismatch("a list", other),
+  }
+}
+
+fn rows(value: &QuintValue) -> Result<Vec<Vec<BigInt>>, String> {
+  list(value, |row| list(row, int))
+}
+
 fn profile(value: &QuintValue) -> Result<(String, bool), String> {
   Ok((string(field(value, "name")?)?, boolean(field(value, "active")?)?))
 }
@@ -132,6 +144,7 @@ impl State<ValuesDriver> for Values {
       labels: labels(field(value, "labels")?)?,
       profile: profile(field(value, "profile")?)?,
       shape: shape(field(value, "shape")?)?,
+      rows: rows(field(value, "rows")?)?,
     })
   }
 
@@ -153,6 +166,9 @@ impl State<ValuesDriver> for Values {
           | Shape::Rect { width, height } => ("Rect", record([("width", int(width)), ("height", int(height))])),
         };
         QuintValue::Variant { tag: tag.to_string(), value: Box::new(value) }
+      },
+      | "rows" => {
+        QuintValue::List(self.rows.iter().map(|row| QuintValue::List(row.iter().map(int).collect())).collect())
       },
       | _ => return None,
     })
@@ -194,6 +210,7 @@ impl Driver for ValuesDriver {
           | other => other,
         }
       },
+      | "AppendRows" => values.rows.extend(rows(&pick("newRows")?)?),
       | other => return Err(format!("unknown action {other}")),
     }
     Ok(())
