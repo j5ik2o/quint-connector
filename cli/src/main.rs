@@ -29,8 +29,8 @@ mod report;
 use args::{Args, Options};
 use quint_connector_core::domain::seed::{resolve_seed, validate_seed};
 use quint_connector_core::shell::quint::{generate_traces, GenerateTracesArgs, PINNED_QUINT_VERSION};
-use quint_connector_core::shell::sidecar::{kill_drivers_on_signal, replay_traces, RunFailure, SidecarOptions};
-use quint_connector_core::shell::{find_trace_files, read_traces, ReadTracesError};
+use quint_connector_core::shell::sidecar::{replay_traces, RunFailure, SidecarOptions};
+use quint_connector_core::shell::{find_trace_files, kill_processes_on_signal, read_traces, ReadTracesError};
 use quint_connector_core::{ItfTrace, ReplayOutcome};
 use std::fmt::Display;
 use std::io::Write;
@@ -221,7 +221,7 @@ fn main() -> ExitCode {
       return ExitCode::from(2);
     },
   };
-  if let Err(e) = kill_drivers_on_signal() {
+  if let Err(e) = kill_processes_on_signal() {
     eprintln!("quint-connector: cannot handle signals: {e}");
     return ExitCode::from(1);
   }
