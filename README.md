@@ -143,8 +143,8 @@ diverged: expected 0, actual 1`.
 
 ## What is NOT in this phase
 
-- Java / C# / C / Flutter adapters (Phase 2+). `adapters/` holds
-  only a placeholder note.
+- Java / C / Flutter adapters (Phase 2+). See `adapters/README.md` for
+  the adapters that exist.
 - Lean proofs (Phase 4 in the design doc). The Functional Core is
   written so it can be proved later; no Lean files are included yet.
 - `quint test` / `quint verify` counterexample replay (Phase 4).

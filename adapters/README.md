@@ -2,7 +2,9 @@
 
 Thin per-language adapters for quint-connector.
 
-NOT in Phase 0/1. This directory is a placeholder.
+| Language | Directory |
+| -------- | --------- |
+| C# | [`csharp/`](csharp/README.md) |
 
 Phase 2 adds Java and C# adapters. Phase 3 adds C, Flutter, and
 TypeScript. The Rust core starts the driver as a child process, and the
