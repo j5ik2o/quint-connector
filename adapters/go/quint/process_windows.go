@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -92,9 +93,11 @@ func startTree(command *exec.Cmd) (release func(completed bool), err error) {
 func removeTracesOf(pid int) {
 	// All at once, because Windows can give the ID to another process later. TempDir looks at TMP first, like the
 	// program.
-	directories, err := filepath.Glob(filepath.Join(os.TempDir(), fmt.Sprintf("quint-connector-%d-*", pid)))
-	for _, directory := range directories {
-		err = errors.Join(err, removeAll(directory))
+	entries, err := os.ReadDir(os.TempDir())
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), fmt.Sprintf("quint-connector-%d-", pid)) {
+			err = errors.Join(err, removeAll(filepath.Join(os.TempDir(), entry.Name())))
+		}
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "quint-connector: cannot remove the generated traces:", err)
