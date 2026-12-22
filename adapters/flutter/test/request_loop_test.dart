@@ -230,15 +230,26 @@ void main() {
   test('requests before a successful hello or init are errors', () async {
     expect((await serve((picks) => Steps(), [init])).replies.single, isError);
     expect((await serve((picks) => Steps(), [hello, step(1)])).replies.last, isError);
-    final failed = await serve((picks) => Steps(), ['{"op": "hello"}', init, shutdown]);
-    expect(failed.replies, [isError, isError, ok]);
-    expect(failed.exitCode, 0);
+  });
+
+  test('hello can only be the first request, also after a failure', () async {
+    for (final first in ['log', '{"op": "hello"}', init]) {
+      final result = await serve((picks) => Steps(), [first, hello, init, shutdown]);
+      expect(result.replies, [isError, isError, isError, ok], reason: first);
+      expect(result.exitCode, 0);
+    }
+  });
+
+  test('init can follow a failure after hello', () async {
+    final next = init.replaceFirst('0', '1');
+    final result = await serve((picks) => Steps(), [hello, init, '{}', next, step(1, trace: 1)]);
+    expect(result.replies.skip(2), [isError, total(0), total(1)]);
   });
 
   test('hello answers another version with its own', () async {
     const other = '{"op": "hello", "protocol_version": 2, "new_key": null}';
-    final result = await serve((picks) => Steps(), [other, init, shutdown]);
-    expect(result.replies, [contains('"protocol_version": 1'), isError, ok]);
+    final result = await serve((picks) => Steps(), [other, init, hello, shutdown]);
+    expect(result.replies, [contains('"protocol_version": 1'), isError, isError, ok]);
   });
 
   test('invalid UTF-8 is an error', () async {

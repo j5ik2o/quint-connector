@@ -27,7 +27,8 @@ final class RequestLoop {
 
   // Weak keys, so that the implementations of earlier traces can be collected.
   final _usedDrivers = Expando<bool>();
-  Hello? _hello;
+  bool _isFirstRequest = true;
+  bool _greeted = false;
   int? _lastTraceIndex;
   _Trace? _trace;
 
@@ -56,6 +57,7 @@ final class RequestLoop {
           failed = true;
           reply = _errorReply(error);
         }
+        _isFirstRequest = false;
         replies.add(reply);
         await replies.flush();
         if (failed) {
@@ -109,10 +111,10 @@ final class RequestLoop {
   }
 
   JsonObject _greet(Hello request) {
-    if (_hello != null) {
-      throw StateError('hello was already sent');
+    if (!_isFirstRequest) {
+      throw StateError('hello is not the first request');
     }
-    _hello = request;
+    _greeted = request.sameVersion;
     return {
       'protocol_version': protocolVersion,
       'compare_fields': compareFields,
@@ -121,7 +123,7 @@ final class RequestLoop {
   }
 
   Future<JsonObject> _start(Init request) async {
-    if (_hello?.sameVersion != true) {
+    if (!_greeted) {
       throw StateError('init before a hello with protocol version $protocolVersion');
     }
     final last = _lastTraceIndex;
