@@ -68,6 +68,7 @@ quint-connector/
   examples/csharp/       # the inventory sample in C#
   examples/typescript/   # the inventory sample in TypeScript
   examples/c/            # the inventory sample in C
+  examples/device-cloud/ # a C device and a Java server, tested together
 ```
 
 The Functional Core (`core/src/domain/`) contains no I/O, no
@@ -126,6 +127,10 @@ a driver, and reading a failure. Copy the implementation in your language:
 - [C#](examples/csharp/README.md), with xUnit
 - [TypeScript](examples/typescript/README.md), with Vitest
 - [C](examples/c/README.md), with CTest
+
+The [device and server sample](examples/device-cloud/README.md) goes one step
+further. One driver controls a C program and a Java server that exchange JSON
+messages over a network that fails.
 
 ## Usage
 
