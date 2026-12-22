@@ -19,6 +19,7 @@ process-wrap = { version = "11.1", default-features = false, features = ["std", 
 
 [target.'cfg(unix)'.dependencies]
 nix = { version = "0.32", default-features = false, features = ["signal"] }
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
 signal-hook = "0.4"
 
 # The core's own tests use the counter example driver. This is a

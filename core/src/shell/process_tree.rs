@@ -5,6 +5,8 @@
 //! a job object of its own.
 
 use process_wrap::std::{ChildWrapper, CommandWrap};
+#[cfg(unix)]
+use rustix::process::WaitIdOptions;
 use std::io::{Error, Read, Result};
 use std::process::{ChildStdin, ChildStdout, Command, ExitStatus, Output, Stdio};
 use std::thread;
@@ -51,10 +53,11 @@ impl ProcessTree {
   /// The exit status of the child itself, not of the processes that it
   /// started. `None` while it runs.
   pub fn try_wait(&mut self) -> Result<Option<ExitStatus>> {
-    self.child.inner_mut().try_wait()
+    try_wait(&mut *self.child)
   }
 
-  /// Let the processes that the child left behind run on.
+  /// Let the processes that the child left behind run on. The child itself
+  /// must have ended.
   pub fn release(&mut self) {
     self.released = true;
   }
@@ -65,6 +68,7 @@ impl Drop for ProcessTree {
     if self.released {
       #[cfg(unix)]
       running_groups().remove(&self.child.id());
+      let _ = self.child.inner_mut().wait();
       return;
     }
     kill_all(&mut *self.child);
@@ -85,7 +89,7 @@ pub fn output(mut command: Command) -> Result<Output> {
   // Both pipes are read while the process runs, because a full pipe stops it.
   let stdout = thread::spawn(move || read_to_end(stdout));
   let stderr = thread::spawn(move || read_to_end(stderr));
-  let status = tree.child.inner_mut().wait()?;
+  let status = wait(&mut *tree.child)?;
   // A process that was left behind can hold the pipes open.
   drop(tree);
   let read = |reader: thread::JoinHandle<Result<Vec<u8>>>| {
@@ -106,12 +110,24 @@ fn spawn(command: &mut CommandWrap) -> Result<Box<dyn ChildWrapper>> {
 }
 
 #[cfg(not(unix))]
+fn wait(child: &mut dyn ChildWrapper) -> Result<ExitStatus> {
+  child.inner_mut().wait()
+}
+
+#[cfg(not(unix))]
+fn try_wait(child: &mut dyn ChildWrapper) -> Result<Option<ExitStatus>> {
+  child.inner_mut().try_wait()
+}
+
+#[cfg(not(unix))]
 fn kill_all(child: &mut dyn ChildWrapper) {
   let _ = child.start_kill();
   let _ = child.inner_mut().start_kill();
 }
 
-/// The process groups that run now, for the signal handler.
+/// The process groups that run now, for the signal handler. A group is
+/// removed before its leader is reaped. After that the system can give the
+/// same ID to another group.
 #[cfg(unix)]
 static RUNNING_GROUPS: std::sync::Mutex<std::collections::BTreeSet<u32>> =
   std::sync::Mutex::new(std::collections::BTreeSet::new());
@@ -128,6 +144,35 @@ fn spawn(command: &mut CommandWrap) -> Result<Box<dyn ChildWrapper>> {
   let child = command.spawn()?;
   groups.insert(child.id());
   Ok(child)
+}
+
+#[cfg(unix)]
+fn wait(child: &mut dyn ChildWrapper) -> Result<ExitStatus> {
+  peek_status(child, WaitIdOptions::empty())?.ok_or_else(|| Error::other("the process has no exit status"))
+}
+
+#[cfg(unix)]
+fn try_wait(child: &mut dyn ChildWrapper) -> Result<Option<ExitStatus>> {
+  peek_status(child, WaitIdOptions::NOHANG)
+}
+
+/// The exit status of a process, which stays unreaped. See
+/// [`RUNNING_GROUPS`].
+#[cfg(unix)]
+fn peek_status(child: &dyn ChildWrapper, options: WaitIdOptions) -> Result<Option<ExitStatus>> {
+  use rustix::process::{waitid, Pid, WaitId};
+  use std::os::unix::process::ExitStatusExt;
+
+  let id = i32::try_from(child.id()).ok().and_then(Pid::from_raw).ok_or_else(|| Error::other("a wrong process ID"))?;
+  let options = options | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+  let Some(status) = rustix::io::retry_on_intr(|| waitid(WaitId::Pid(id), options))? else {
+    return Ok(None);
+  };
+  // The encoding of wait(2): the exit code, or the signal and a flag for a
+  // core dump.
+  let core_dump = if status.dumped() { 0x80 } else { 0 };
+  let raw = status.exit_status().map(|code| (code & 0xff) << 8).or(status.terminating_signal().map(|s| s | core_dump));
+  Ok(raw.map(ExitStatus::from_raw))
 }
 
 #[cfg(unix)]
@@ -167,4 +212,22 @@ pub fn kill_processes_on_signal() -> Result<()> {
     });
   }
   Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+  use super::output;
+  use std::process::Command;
+
+  #[test]
+  fn output_equals_the_output_of_the_standard_library() {
+    for script in ["echo a; echo b >&2", "exit 3", "exit 255", "kill -9 $$", "kill -15 $$"] {
+      let command = || {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]);
+        command
+      };
+      assert_eq!(output(command()).unwrap(), command().output().unwrap(), "{script}");
+    }
+  }
 }
