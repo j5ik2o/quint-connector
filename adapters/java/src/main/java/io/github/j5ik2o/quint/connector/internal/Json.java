@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-package io.github.j5ik2o.quint.connector;
+package io.github.j5ik2o.quint.connector.internal;
 
+import io.github.j5ik2o.quint.connector.InvalidValueException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,9 +12,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** A strict JSON tree (RFC 8259). A number keeps its text, so that nothing can round it. */
-sealed interface Json {
+public sealed interface Json {
   record Obj(Map<String, Json> members) implements Json {
-    Json get(String key) {
+    public Json get(String key) {
       Json value = members.get(key);
       if (value == null) {
         throw new InvalidValueException("missing key " + key);
@@ -21,7 +22,7 @@ sealed interface Json {
       return value;
     }
 
-    void requireKeys(Set<String> keys) {
+    public void requireKeys(Set<String> keys) {
       if (!members.keySet().equals(keys)) {
         throw new InvalidValueException("expected the keys " + keys + ", got " + members.keySet());
       }

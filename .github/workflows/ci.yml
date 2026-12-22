@@ -107,7 +107,7 @@ jobs:
   java:
     name: Java adapter (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -129,11 +129,74 @@ jobs:
       - name: Verify the Gradle wrapper
         run: |
           # The wrapper itself verifies the distribution (distributionSha256Sum).
-          url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | tr -d '\\')
-          [[ "$url" =~ ^https://services\.gradle\.org/distributions/gradle-[0-9.]+-bin\.zip$ ]]
-          sum=$(curl --fail --silent --show-error --location --proto '=https' "${url%-bin.zip}-wrapper.jar.sha256")
-          echo "$sum  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
+          for project in . ../../examples/java; do
+            wrapper="$project/gradle/wrapper/gradle-wrapper"
+            url=$(sed -n 's/^distributionUrl=//p' "$wrapper.properties" | tr -d '\\')
+            [[ "$url" =~ ^https://services\.gradle\.org/distributions/gradle-[0-9.]+-bin\.zip$ ]]
+            sum=$(curl --fail --silent --show-error --location --proto '=https' "${url%-bin.zip}-wrapper.jar.sha256")
+            echo "$sum  $wrapper.jar" | sha256sum --check --strict
+          done
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo build --locked --package quint-connector-cli
+      - name: Check that Quint is not installed
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
       - run: ./gradlew check
+      - name: Test the sample project
+        working-directory: examples/java
+        env:
+          QUINT_CONNECTOR_CLI: ${{ github.workspace }}/target/debug/quint-connector
+        run: ./gradlew check
+
+  java-quint:
+    name: Java adapter (new traces)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: cargo build --locked --package quint-connector-cli
+      - run: npm install -g "@informalsystems/quint@$(cat QUINT_VERSION)"
+      - run: ./gradlew quintTest
+        working-directory: adapters/java
+
+  # Finding, quoting, and stopping programs differ on Windows.
+  java-windows:
+    name: Java adapter (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo build --locked --package quint-connector-cli
+      - run: ./gradlew.bat check
+        working-directory: adapters/java
+      - name: Test the sample project
+        working-directory: examples/java
+        env:
+          QUINT_CONNECTOR_CLI: ${{ github.workspace }}\target\debug\quint-connector.exe
+        run: ./gradlew.bat check
 
   csharp:
     name: C# adapter (${{ matrix.os }})

@@ -4,20 +4,24 @@ package io.github.j5ik2o.quint.connector;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
 /** A driver in a real child process, seen from the side of the core. */
 final class ChildDriver implements AutoCloseable {
   private static final int TIMEOUT_SECONDS = 20;
 
+  // A thread for each driver, because a full pipe stops it.
+  private static final Executor READER = task -> new Thread(task, "driver stderr").start();
+
   private final Process process;
-  private final Path stderr;
+  private final CompletableFuture<String> stderr;
   private volatile boolean timedOut;
 
   ChildDriver(List<String> jvmOptions, Class<?> main, String... arguments) throws IOException {
@@ -26,8 +30,8 @@ final class ChildDriver implements AutoCloseable {
     command.addAll(jvmOptions);
     command.addAll(List.of("-cp", System.getProperty("java.class.path"), main.getName()));
     command.addAll(List.of(arguments));
-    stderr = Files.createTempFile("driver", ".stderr");
-    process = new ProcessBuilder(command).redirectError(stderr.toFile()).start();
+    process = new ProcessBuilder(command).start();
+    stderr = CompletableFuture.supplyAsync(() -> readAll(process.getErrorStream()), READER);
     CompletableFuture.delayedExecutor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .execute(
             () -> {
@@ -69,13 +73,21 @@ final class ChildDriver implements AutoCloseable {
     return process.exitValue();
   }
 
-  String stderr() throws IOException {
-    return Files.readString(stderr);
+  /** Returns everything that the driver wrote to standard error, after the driver has ended. */
+  String stderr() {
+    return stderr.join();
+  }
+
+  private static String readAll(InputStream in) {
+    try (in) {
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   @Override
-  public void close() throws IOException {
+  public void close() {
     process.destroyForcibly().onExit().join();
-    Files.delete(stderr);
   }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
-package io.github.j5ik2o.quint.connector;
+package io.github.j5ik2o.quint.connector.internal;
 
+import io.github.j5ik2o.quint.connector.InvalidValueException;
+import io.github.j5ik2o.quint.connector.Value;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -11,13 +13,13 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /** The value encoding of {@code spec/itf.md} section 3, in both directions. */
-final class ValueCodec {
+public final class ValueCodec {
   // BigInteger also accepts a plus sign, leading zeros, and digits of other scripts.
   private static final Pattern DECIMAL = Pattern.compile("0|-?[1-9][0-9]*");
 
   private ValueCodec() {}
 
-  static Value fromJson(Json json) {
+  public static Value fromJson(Json json) {
     if (json instanceof Json.Bool bool) {
       return Value.of(bool.value());
     }
@@ -93,7 +95,7 @@ final class ValueCodec {
   }
 
   /** Reads the object that {@code picks}, {@code state}, and a record have in common. */
-  static Map<String, Value> namedValues(Json json) {
+  public static Map<String, Value> namedValues(Json json) {
     if (!(json instanceof Json.Obj object)) {
       throw new InvalidValueException("not an object: " + json.write());
     }
@@ -102,7 +104,7 @@ final class ValueCodec {
     return values;
   }
 
-  static Json.Obj toJson(Map<String, Value> namedValues) {
+  public static Json.Obj toJson(Map<String, Value> namedValues) {
     Map<String, Json> members = new LinkedHashMap<>();
     namedValues.forEach(
         (name, value) -> {
@@ -121,7 +123,7 @@ final class ValueCodec {
     return name;
   }
 
-  static Json toJson(Value value) {
+  public static Json toJson(Value value) {
     if (value instanceof Value.IntegerValue integer) {
       return tagged("#bigint", new Json.Str(integer.value().toString()));
     }
@@ -153,9 +155,5 @@ final class ValueCodec {
 
   private static Json tagged(String key, Json payload) {
     return new Json.Obj(Map.of(key, payload));
-  }
-
-  static String show(Value value) {
-    return toJson(value).write();
   }
 }
