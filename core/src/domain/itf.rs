@@ -32,9 +32,15 @@ pub enum TraceError {
   /// The document is not a usable ITF trace, so there is nothing to
   /// replay.
   Document(ItfError),
-  /// One state cannot be read. `action` is the action of that state, when
-  /// it is known.
-  State { step_index: usize, action: Option<String>, reason: ItfError },
+  /// One state cannot be read.
+  State {
+    /// Index of the unreadable state.
+    step_index: usize,
+    /// The action of that state, when known.
+    action: Option<String>,
+    /// Why the state is unreadable.
+    reason: ItfError,
+  },
 }
 
 impl fmt::Display for TraceError {
@@ -202,6 +208,10 @@ pub fn encode_fields(fields: &BTreeMap<String, QuintValue>) -> Json {
 }
 
 /// Decode a JSON object of named values, such as picks or a state.
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when a value does not decode.
 pub fn decode_fields(fields: &serde_json::Map<String, Json>) -> Result<BTreeMap<String, QuintValue>, ItfError> {
   fields
     .iter()

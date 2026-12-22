@@ -44,6 +44,11 @@ impl std::error::Error for ReadTracesError {}
 
 /// Read the traces of one run. The position in `files` is the
 /// `trace_index`.
+///
+/// # Errors
+///
+/// Returns [`ReadTracesError::File`] when a file cannot be read or is not a
+/// trace, and [`ReadTracesError::State`] when a state cannot be read.
 pub fn read_traces(files: &[PathBuf]) -> Result<Vec<ItfTrace>, ReadTracesError> {
   let read_one = |(trace_index, path): (usize, &PathBuf)| {
     parse_trace(&read(path).map_err(ReadTracesError::File)?).map_err(|e| {
@@ -58,6 +63,11 @@ pub fn read_traces(files: &[PathBuf]) -> Result<Vec<ItfTrace>, ReadTracesError> 
 
 /// The trace files that `paths` name, in replay order. A directory stands
 /// for the `.itf.json` files directly in it, and must have at least one.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when a directory cannot be read or has no trace
+/// file.
 pub fn find_trace_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>, ShellError> {
   let mut files = Vec::new();
   for path in paths {

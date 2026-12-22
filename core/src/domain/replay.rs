@@ -128,7 +128,10 @@ impl fmt::Display for Position {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplayError {
   /// The trace has zero states.
-  EmptyTrace { trace_index: usize },
+  EmptyTrace {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+  },
   /// The config is invalid (e.g. an empty comparison scope).
   InvalidConfig(String),
   /// A state of the trace cannot be read.
@@ -212,6 +215,10 @@ impl std::error::Error for ReplayError {}
 impl ReplayError {
   /// The failure for a trace that could not be parsed. A document that is
   /// not a trace has no state to report, so it stays an error of its own.
+  ///
+  /// # Errors
+  ///
+  /// Returns `error` itself when it belongs to the document, not to a state.
   pub fn from_trace_error(trace_index: usize, error: TraceError) -> Result<Self, TraceError> {
     match error {
       | TraceError::State { step_index, action, reason } => {
