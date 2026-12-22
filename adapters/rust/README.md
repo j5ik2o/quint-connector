@@ -106,7 +106,7 @@ table compares this library with quint-connect 0.1.2.
 | Definition of a test | Attributes `#[quint_run]` and `#[quint_test]`, and the macro `switch!` for actions and picks | An ordinary `#[test]`, with a `match` on the action |
 | State | Your own type. serde reads it from the trace, and `==` compares it. | A value for each compared variable |
 | State inside another variable, for example with Choreo | A path in the configuration | Not supported, only whole variables |
-| Difference | Says that the states diverge. With `QUINT_VERBOSE=1`, it prints a diff of the two states. | Names the trace, the step, the action, and the first field that differs, with both values |
+| Difference | Says that the states diverge. With `QUINT_VERBOSE=1`, it also prints the trace, each step with its picks, and a diff of the two states. | Names the trace, the step, the action, and the first field that differs, with both values |
 | Other languages | No, only Rust | The same traces also run in [other languages](../README.md) |
 | Installation | From crates.io | From this repository. It is not published. |
 

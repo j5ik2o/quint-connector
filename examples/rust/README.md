@@ -31,7 +31,8 @@ if reservation.status == ReservationStatus::Shipped {
 ```
 
 Run the tests again. `the_inventory_follows_the_specification` fails at
-trace 0, step 15, with the message that the guide explains.
+trace 0, step 15, with the message that the guide explains. The test for the
+coverage of the traces fails with it, because it replays the same inventory.
 
 ## Use it for your own code
 
