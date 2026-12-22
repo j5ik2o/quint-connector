@@ -132,7 +132,7 @@ fn run() -> Result<(), Box<dyn Error>> {
       if is_killed_at_shutdown {
         // An exit here would race with the kill. In a coverage build, the kill
         // could then leave a half-written profile, which fails the report.
-        hang();
+        alive::hang();
       }
       exit(0);
     }
