@@ -54,11 +54,12 @@ quint-connector/
   cli/                   # the `quint-connector` binary (thin)
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
-    java/                # Java library for driver processes
+    java/                # Java library for drivers, and a JUnit 5 helper
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
+  examples/java/         # the inventory sample in Java
 ```
 
 The Functional Core (`core/src/domain/`) contains no I/O, no
@@ -109,13 +110,17 @@ cargo install --path cli
 
 Start with the [inventory sample](examples/inventory/README.md). It is a
 guide to writing a specification, choosing the compared state, writing
-a driver, and reading a failure, with a
-[Rust implementation](examples/rust/README.md) to copy.
+a driver, and reading a failure. Copy the implementation in your language:
+
+- [Rust](examples/rust/README.md)
+- [Java](examples/java/README.md), with JUnit 5
 
 ## Usage
 
 `quint-connector` replays traces against a driver, a program that you
-write in the language of the implementation. The driver answers the
+write in the language of the implementation. In Java, a
+[library](adapters/java/README.md) does the communication, and you start the
+replay from a JUnit test. The driver answers the
 requests in [`spec/sidecar-protocol.md`](spec/sidecar-protocol.md) on its
 stdin and stdout.
 

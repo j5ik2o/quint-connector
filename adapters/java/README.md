@@ -1,15 +1,50 @@
 # Java adapter
 
-This library turns your handwritten driver code into a process that the
-`quint-connector` core can replay traces against. It speaks the
-[sidecar protocol](../../spec/sidecar-protocol.md). It needs Java 17 or
-later and has no dependencies.
+Replay traces of a Quint specification against your Java code, from a JUnit
+test. You need Java 17 or later.
+
+| Module | Use |
+| ------ | --- |
+| `quint-connector` | The driver: connects your code to the actions and the state of the specification. It has no dependencies. |
+| `quint-connector-junit` | `QuintReplay`: starts the `quint-connector` program from a test and reports the result. |
 
 The library does not read ITF files, start Quint, or compare states. The
-core does that work.
+`quint-connector` program does that work, and it talks to the driver with the
+[sidecar protocol](../../spec/sidecar-protocol.md).
 
-The JUnit 5 helper and a sample project are not here yet. See
-[issue 11](https://github.com/j5ik2o/quint-connector/issues/11).
+## Quick start
+
+The [inventory sample](../../examples/java/README.md) is a complete project to
+copy. These are the steps for an existing project:
+
+1. Install the program:
+
+   ```
+   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
+   ```
+
+2. Add the test dependency. The library is not published yet. The sample
+   [explains how to get it](../../examples/java/README.md#use-it-for-your-own-code).
+
+   ```kotlin
+   testImplementation("io.github.j5ik2o:quint-connector-junit:0.1.0")
+   ```
+
+3. Write a driver in your test sources, as the next section shows.
+4. Replay your traces in a test:
+
+   ```java
+   @Test
+   void theCounterFollowsTheSpecification() {
+     QuintReplay.withDriver(CounterDriver.class).replayFiles(Path.of("src/test/resources/traces"));
+   }
+   ```
+
+A difference fails the test with the position, the field, and both values:
+
+```
+trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
+```
 
 ## Write a driver
 
@@ -49,13 +84,7 @@ public final class CounterDriver implements Driver {
 }
 ```
 
-The core starts the class with `--driver-cmd`, for example
-`--driver-cmd "java -cp build/classes/java/main:quint-connector-0.1.0.jar CounterDriver"`.
-The current CLI does not start external drivers yet. Until
-[issue 8](https://github.com/j5ik2o/quint-connector/issues/8) is done, a
-pass of `quint-connector` says nothing about a Java driver.
-
-[`ValuesDriver`](src/test/java/io/github/j5ik2o/quint/connector/conformance/ValuesDriver.java)
+[`ValuesDriver`](src/testFixtures/java/io/github/j5ik2o/quint/connector/conformance/ValuesDriver.java)
 is a complete example that uses every value type and a pick in `init`.
 
 ## Start every trace from nothing
@@ -96,13 +125,55 @@ output from native code, from a stream on `FileDescriptor.out`, and from a
 child process that inherits standard output. Such output fails the run. For
 a child process, use `ProcessBuilder.Redirect` to send its output elsewhere.
 
+## Replay from a test
+
+`QuintReplay` looks for the `quint-connector` program in this order:
+
+1. the path given to `executable(path)`
+2. the environment variable `QUINT_CONNECTOR_CLI`
+3. `PATH`
+
+A setting that names no program fails the test. The search does not continue.
+
+| Method | Effect |
+| ------ | ------ |
+| `withDriver(main, arguments...)` | Starts the driver with the Java version and the class path of the test. |
+| `withDriverCommand(command)` | Starts any program as the driver. Give the program and each argument as one element, without quotes. |
+| `replayFiles(paths...)` | Replays trace files, or all `.itf.json` files of a directory. This does not need Quint. |
+| `run(simulation)` | Generates new traces and replays them. This needs Quint on `PATH`, in the version of [`QUINT_VERSION`](../../QUINT_VERSION). |
+| `seed(seed)` | For `run`, the seed of the traces. For `replayFiles`, the seed to show in a failure. |
+| `initTimeout(limit)`, `stepTimeout(limit)` | Limit the driver. The defaults are 30 and 10 seconds. |
+| `restartPerTrace()` | Starts a new driver process for each trace. |
+
+The test passes only if the program reports a pass with at least one trace and
+exits with code 0. There are two kinds of failure:
+
+- `ReplayFailedError`: the program replayed the traces and found a problem.
+  `failure()` returns the parts of the report. Expect this type in a test with a
+  deliberately broken implementation.
+- `AssertionFailedError`: there is no result, for example because the program or
+  the traces are missing. The message says why.
+
+If a JUnit timeout interrupts the test, `QuintReplay` stops the program and the
+driver. The output of the driver appears in the output of the test.
+
+Gradle does not run a test again if none of its inputs changed, and it does not
+know the `quint-connector` program. Call `doNotTrackState` in the test task, as
+the sample does, so that a new version of the program or a trace outside the
+project always runs the tests.
+
 ## Build and test
 
+Build the program first, because the tests use it:
+
 ```
+cargo build --package quint-connector-cli
+cd adapters/java
 ./gradlew check
 ```
 
-The tests start the counter driver and the values driver of the
-[conformance set](../../spec/conformance/README.md) as child processes and
-check their replies. Each driver has a broken variant, which `--broken`
-selects.
+The tests replay both suites of the
+[conformance set](../../spec/conformance/README.md) and compare the results with
+`expected.json`. The drivers are in `src/testFixtures`, each with a broken
+variant, which `--broken` selects. `./gradlew quintTest` also generates new
+traces. It needs Quint.
