@@ -1,0 +1,92 @@
+//! Quint must not outlive the test process (`spec/replay-protocol.md` §6.1).
+
+#![cfg(unix)]
+#![deny(
+  missing_docs,
+  clippy::missing_safety_doc,
+  clippy::missing_errors_doc,
+  clippy::missing_panics_doc,
+  clippy::doc_markdown,
+  clippy::empty_docs,
+  clippy::doc_lazy_continuation,
+  clippy::suspicious_doc_comments,
+  clippy::needless_doctest_main
+)]
+#![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
+#![cfg_attr(not(test), deny(clippy::expect_used))]
+
+use quint_connector::{Driver, DriverConfig, DriverError, Picks, QuintReplay, Simulation, State};
+use std::{
+  fs,
+  os::unix::{fs::PermissionsExt, process::ExitStatusExt},
+  path::Path,
+  process::{Command, Stdio},
+  thread::sleep,
+  time::{Duration, Instant},
+};
+
+/// Set in the process that gets the signal. It names the directory.
+const DIRECTORY: &str = "QUINT_CONNECTOR_SIGNAL_TEST";
+
+/// Has the version of Quint, writes its process ID, and never ends.
+const HANGING_QUINT: &str = r#"#!/bin/sh
+if [ "$1" = --version ]; then echo "$VERSION"; exit; fi
+echo $$ > "$QUINT_CONNECTOR_SIGNAL_TEST/pid.tmp"
+mv "$QUINT_CONNECTOR_SIGNAL_TEST/pid.tmp" "$QUINT_CONNECTOR_SIGNAL_TEST/pid"
+exec sleep 600
+"#;
+
+struct NoDriver;
+
+impl Driver for NoDriver {
+  fn step(&mut self, _: &str, _: &Picks) -> Result<(), DriverError> {
+    Ok(())
+  }
+
+  fn project(&self) -> Result<State, DriverError> {
+    Ok(State::default())
+  }
+}
+
+fn wait_until(what: &str, condition: impl Fn() -> bool) {
+  let start = Instant::now();
+  while !condition() {
+    assert!(start.elapsed() < Duration::from_secs(30), "timeout: {what}");
+    sleep(Duration::from_millis(20));
+  }
+}
+
+fn signal(name: &str, pid: &str) -> bool {
+  Command::new("kill").args([name, pid]).stderr(Stdio::null()).status().unwrap().success()
+}
+
+#[test]
+fn a_signal_to_the_test_process_kills_quint() {
+  if let Ok(directory) = std::env::var(DIRECTORY) {
+    let quint = Path::new(&directory).join("quint").display().to_string();
+    let replay = QuintReplay::new(DriverConfig::new(["x"], ["Step"]), |_| Ok(NoDriver));
+    panic!("Quint must hang: {:?}", replay.run(&Simulation::new("s.qnt", "s").quint(quint)));
+  }
+
+  for (name, number) in [("-INT", 2), ("-TERM", 15)] {
+    let directory = std::env::temp_dir().join(format!("quint-connector-signal-{}{name}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let quint = directory.join("quint");
+    let version = include_str!("../../../QUINT_VERSION").trim();
+    fs::write(&quint, HANGING_QUINT.replace("$VERSION", version)).unwrap();
+    fs::set_permissions(&quint, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let mut test = Command::new(std::env::current_exe().unwrap())
+      .args(["--exact", "a_signal_to_the_test_process_kills_quint"])
+      .env(DIRECTORY, &directory)
+      .stdout(Stdio::null())
+      .spawn()
+      .unwrap();
+    wait_until("Quint runs", || directory.join("pid").exists());
+    let quint = fs::read_to_string(directory.join("pid")).unwrap();
+    assert!(signal(name, &test.id().to_string()));
+    assert_eq!(test.wait().unwrap().signal(), Some(number));
+    wait_until("Quint is killed", || !signal("-0", quint.trim()));
+    fs::remove_dir_all(directory).unwrap();
+  }
+}

@@ -83,6 +83,24 @@ fn an_error_and_a_panic_of_the_driver_are_reported_with_the_position() {
   assert_eq!(error.to_string(), "trace 0 step 0 action init: driver error: no database");
 }
 
+/// An error that cannot be shown.
+#[derive(Debug)]
+struct Unprintable;
+
+impl std::fmt::Display for Unprintable {
+  fn fmt(&self, _: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    panic!("no text")
+  }
+}
+
+impl std::error::Error for Unprintable {}
+
+#[test]
+fn a_panic_of_an_error_of_the_driver_is_reported_with_the_position() {
+  let text = "trace 0 step 1 action Decrement: driver error: panicked: no text";
+  assert_eq!(failure(|_, _, _| Err(Unprintable.into())), text);
+}
+
 #[test]
 fn a_pick_with_a_wrong_name_is_an_error_even_if_it_is_optional() {
   let text = failure(|_, _, picks| picks.get_optional("amuont").map(|_| ()).map_err(Into::into));

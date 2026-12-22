@@ -4,7 +4,10 @@ use quint_connector_core::{
     replay::{self as core, replay_traces, Config, Project, ProjectedState},
     seed::validate_seed,
   },
-  shell::{find_trace_files, new_traces, read_traces, seed_of_new_run, GenerateTracesArgs, ReadTracesError},
+  shell::{
+    find_trace_files, kill_processes_on_signal, new_traces, read_traces, seed_of_new_run, GenerateTracesArgs,
+    ReadTracesError,
+  },
   ItfTrace,
 };
 use std::{
@@ -72,11 +75,16 @@ impl<D: Driver> QuintReplay<D> {
   /// sets the seed. Otherwise it is a new one in every run. A failure always
   /// names it.
   ///
+  /// On Unix, the first call installs a handler for SIGINT and SIGTERM, which
+  /// kills Quint and then ends the test process as the signal asks.
+  ///
   /// # Errors
   ///
   /// Returns the first failure of the replay, or why there are no traces.
   pub fn run(&self, simulation: &Simulation) -> Result<ReplayPass, ReplayFailedError> {
     let seed = seed_of_new_run(self.seed.as_deref()).map_err(invalid_seed)?;
+    kill_processes_on_signal()
+      .map_err(|e| ReplayFailedError::not_run(format!("cannot handle signals: {e}"), Some(seed.clone())))?;
     let traces = new_traces(&GenerateTracesArgs {
       quint_bin: &simulation.quint,
       spec_path: &simulation.spec,
@@ -244,8 +252,9 @@ const NO_DRIVER: &str = "init did not create a driver";
 /// Calls code of the user. A panic becomes an error, so that the report has
 /// the position. The replay ends there, so nothing uses the driver again.
 fn guarded<T>(call: impl FnOnce() -> Result<T, DriverError>) -> Result<T, String> {
-  match catch_unwind(AssertUnwindSafe(call)) {
-    | Ok(result) => result.map_err(|e| e.to_string()),
+  // The conversion of the error can run code of the user too.
+  match catch_unwind(AssertUnwindSafe(|| call().map_err(|e| e.to_string()))) {
+    | Ok(result) => result,
     | Err(panic) => Err(format!("panicked: {}", message_of(&*panic))),
   }
 }

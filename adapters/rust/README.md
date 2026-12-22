@@ -89,8 +89,9 @@ failure. The [sample](../../examples/rust/tests/inventory_mbt/main.rs) has one.
 - There is no time limit, because the driver runs in the thread of the test. Code
   that hangs also hangs `cargo test`.
 - A stack overflow or an abort ends the test process without a report.
-- On Linux and macOS, Quint does not get the Ctrl-C that stops `cargo test`
-  during `run`. It ends by itself when the traces are complete.
+- On Linux and macOS, `run` installs a handler for SIGINT and SIGTERM, so that
+  Quint does not outlive the test process. It stays until that process ends, and
+  it ends the process even if your code has a handler of its own.
 - Traces from `quint test` and `quint verify` are not supported.
 
 ## This library or quint-connect?
