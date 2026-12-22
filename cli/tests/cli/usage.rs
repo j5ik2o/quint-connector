@@ -11,6 +11,16 @@ fn assert_stops(args: &[&str], code: i32, message: &str) {
 }
 
 #[test]
+fn the_version_is_one_line_that_adapters_can_read() {
+  let output = start(&Scratch::new(), &["--version"]).finish();
+  let version = env!("CARGO_PKG_VERSION");
+  assert_eq!((output.code, output.stderr.as_str()), (Some(0), ""));
+  let quint = include_str!("../../../QUINT_VERSION").trim();
+  assert_eq!(output.stdout, format!("quint-connector {version} (Quint {quint})\n"));
+  assert_stops(&["--version", "--json"], 2, "unknown subcommand");
+}
+
+#[test]
 fn a_wrong_option_is_a_usage_error() {
   let cases: [(&[&str], &str); 13] = [
     (&[], "Usage:"),

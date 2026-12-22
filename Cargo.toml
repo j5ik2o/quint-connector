@@ -5,6 +5,12 @@ resolver = "2"
 [workspace.package]
 rust-version = "1.95"
 
+# The program is part of the packages for other languages, once for each platform.
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+
 [workspace.lints.rust]
 dropping_copy_types = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(loom)"] }
