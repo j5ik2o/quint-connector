@@ -169,13 +169,16 @@ output goes to standard error, and standard input is empty. This covers
 `printf`, the descriptors 0 and 1, the standard handles on Windows, and the
 programs that the implementation starts.
 
-The library cannot protect the replies from these cases. The first three fail
+The library cannot protect the replies from these cases. The first four fail
 the run:
 
 - output before `qc_run`, for example from a constructor in a linked library
 - code that writes to every open descriptor, or closes them all
 - a process that the implementation creates with `fork` and without `exec`, if
   it still runs after the driver has ended
+- on Windows, a process that the driver starts before `qc_run`, if it outlives the
+  driver by more than the step time limit, even if it writes nothing. Start it
+  after that call.
 - code that deliberately writes a correct reply to the private descriptor
 
 ## Replay from a test
@@ -201,6 +204,10 @@ A relative path starts at the current source directory. A `DRIVER` without a pat
 separator is a target or a program on `PATH`. The test passes only if
 the program reports a pass with at least one trace and exits with code 0. A
 missing program or trace fails the test.
+
+On Windows, the test also waits for every process that the implementation starts
+and leaves running, even if its standard streams are `NUL`, because it holds the
+standard error of the driver. End such a process in `close`.
 
 To generate new traces instead, replace `TRACES` with `SPEC <file>` and
 `MAIN <module>`. This needs `quint` on `PATH`, in the version of

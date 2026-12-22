@@ -219,6 +219,10 @@ Linux works like Windows if one of the standard streams of the driver is a
 socket, for example because another Node.js program starts `quint-connector`
 with piped output. `replayFile` and `run` avoid this.
 
+On Windows, a child process with `stdio: "inherit"` and `detached: true` that
+outlives the driver by more than `stepTimeoutMs` makes a correct replay fail with
+a timeout, even if it writes nothing. Use `stdio: "ignore"` for it.
+
 The library cannot redirect output that comes before `runDriver`. JavaScript
 runs imports first, so a module that writes to standard output while it loads
 makes the replay fail. Load such a module with `await import(...)` in the second
