@@ -124,6 +124,47 @@ fn a_failed_replay_does_not_leave_a_child_after_a_clean_shutdown() {
 }
 
 #[test]
+fn a_process_that_the_driver_leaves_behind_does_not_hold_the_output_of_the_core() {
+  use crate::support::wait_until;
+  use std::io::Read;
+  use std::process::{Command, Stdio};
+
+  let scratch = Scratch::new();
+  let trace = scratch.write("t.itf.json", &counter_trace(1).to_string());
+  let mut core = Command::new(env!("CARGO_BIN_EXE_quint-connector"))
+    .args(["replay-file", "--json", "--driver-cmd", &faulty("shutdown", "quiet-child"), "--trace"])
+    .arg(trace)
+    .env("FAULTY_DRIVER_DIR", scratch.path())
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let read_to_end = |mut pipe: Box<dyn Read + Send>| {
+    std::thread::spawn(move || {
+      let mut text = String::new();
+      pipe.read_to_string(&mut text).map(|_| text)
+    })
+  };
+  let stdout = read_to_end(Box::new(core.stdout.take().unwrap()));
+  let stderr = read_to_end(Box::new(core.stderr.take().unwrap()));
+  let status = core.wait().unwrap();
+  // Only a pipe that something still holds takes this long.
+  let limit = std::time::Instant::now() + std::time::Duration::from_secs(5);
+  while !(stdout.is_finished() && stderr.is_finished()) && std::time::Instant::now() < limit {
+    std::thread::sleep(std::time::Duration::from_millis(5));
+  }
+  let ended = [stdout.is_finished(), stderr.is_finished()];
+  let child_ran = scratch.is_alive("alive-child");
+  scratch.write("end-child", "");
+  wait_until("the child has ended", || !scratch.is_alive("alive-child"));
+  let (stdout, stderr) = (stdout.join().unwrap().unwrap(), stderr.join().unwrap().unwrap());
+  assert_eq!(status.code(), Some(0), "{stdout}{stderr}");
+  assert!(child_ran);
+  assert_eq!(ended, [true, true], "[stdout, stderr] ended while the child ran");
+}
+
+#[test]
 fn each_trace_gets_a_new_process_on_request() {
   let trace = counter_trace(1).to_string();
   let together = ["hello", "init:0", "step:0:1", "init:1", "step:1:1", "shutdown"];

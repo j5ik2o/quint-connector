@@ -23,7 +23,7 @@ counter-example = { path = "../examples/counter" }
 num-bigint = "0.5"
 
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [lints]
 workspace = true

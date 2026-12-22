@@ -128,7 +128,10 @@ fn spawn(command: &mut CommandWrap) -> Result<Box<dyn ChildWrapper>> {
 
   // Locked across the spawn, so that a console event cannot miss the new job.
   let mut trees = running_trees();
-  let mut child = command.spawn()?;
+  let mut child = {
+    let _kept = KeptOutput::new();
+    command.spawn()?
+  };
   let Some(job) = (&*child as &dyn std::any::Any).downcast_ref::<JobObjectChild>().map(|child| child.job_handle())
   else {
     let _ = child.start_kill();
@@ -136,6 +139,53 @@ fn spawn(command: &mut CommandWrap) -> Result<Box<dyn ChildWrapper>> {
   };
   trees.insert(child.id(), job.clone());
   Ok(child)
+}
+
+/// Windows gives a child every handle that it can inherit, so also the output
+/// of this process, whatever the child gets as its own. A process that the
+/// driver leaves behind would then hold a pipe of the caller open after the
+/// core has ended. While this value lives, no child inherits these handles.
+///
+/// The standard library duplicates a handle for `Stdio::inherit`, so the driver
+/// still gets stderr.
+#[cfg(windows)]
+struct KeptOutput(Vec<windows_sys::Win32::Foundation::HANDLE>);
+
+#[cfg(windows)]
+impl KeptOutput {
+  fn new() -> Self {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{GetHandleInformation, SetHandleInformation, HANDLE_FLAG_INHERIT};
+
+    let mut kept = KeptOutput(Vec::new());
+    for handle in [std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
+      let mut flags = 0;
+      // SAFETY: `flags` is valid for the write. Both functions report a handle
+      // that does not exist, and then there is nothing to inherit.
+      let changed = unsafe {
+        GetHandleInformation(handle, &mut flags) != 0
+          && flags & HANDLE_FLAG_INHERIT != 0
+          && SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) != 0
+      };
+      if changed {
+        kept.0.push(handle);
+      }
+    }
+    kept
+  }
+}
+
+/// This process can be the test of a user, which can start other children.
+#[cfg(windows)]
+impl Drop for KeptOutput {
+  fn drop(&mut self) {
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+
+    for handle in &self.0 {
+      // SAFETY: as in `new`.
+      unsafe { SetHandleInformation(*handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) };
+    }
+  }
 }
 
 #[cfg(not(unix))]
