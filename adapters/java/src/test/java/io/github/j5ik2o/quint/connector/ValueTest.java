@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.github.j5ik2o.quint.connector.internal.Json;
+import io.github.j5ik2o.quint.connector.internal.ValueCodec;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.List;

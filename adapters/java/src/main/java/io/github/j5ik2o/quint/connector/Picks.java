@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 package io.github.j5ik2o.quint.connector;
 
+import io.github.j5ik2o.quint.connector.internal.Json;
+import io.github.j5ik2o.quint.connector.internal.ValueCodec;
+import io.github.j5ik2o.quint.connector.internal.ValueText;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -27,7 +30,7 @@ public final class Picks {
     if (value instanceof Value.VariantValue variant && variant.tag().equals("Some")) {
       return Optional.of(variant.value());
     }
-    throw new InvalidValueException("pick " + name + " is neither Some nor None: " + ValueCodec.show(value));
+    throw new InvalidValueException("pick " + name + " is neither Some nor None: " + ValueText.of(value));
   }
 
   /**
