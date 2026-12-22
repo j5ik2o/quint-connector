@@ -117,6 +117,8 @@ test.each([
   ['{"op":"init","trace_index":0,"picks":[]}', "picks must be an object"],
   ['{"op":"init","trace_index":0,"picks":{"x":true}}', "neither Some nor None"],
   ['{"op":"init","trace_index":0,"picks":{"x":{"tag":"None","value":true}}}', "neither Some nor None"],
+  ['{"op":"init","trace_index":0,"picks":{"x":{"tag":"Some"}}}', "neither Some nor None"],
+  ['{"op":"init","trace_index":0,"picks":{"x":{"tag":"Some","value":true,"y":true}}}', "neither Some nor None"],
   ['{"op":"init","trace_index":0,"picks":{"#x":{"tag":"None","value":{"#tup":[]}}}}', "must not start with #"],
   ['{"op":"init","trace_index":0,"picks":{"x":{"tag":"Some","value":3}}}', "not a Quint value"],
   [new Uint8Array([0x22, 0xff, 0x22]), "not valid"],
@@ -156,7 +158,8 @@ describe("errors of the driver", () => {
     ["an error without a message", () => driver({ project: fails(new TypeError()) }), "TypeError"],
     ["a string", () => driver({ project: fails("a text") }), "a text"],
     ["undefined", () => driver({ project: fails(undefined) }), "undefined"],
-    ["an empty string", () => driver({ project: fails("") }), "empty string"],
+    ["an empty string", () => driver({ project: fails("") }), "''"],
+    ["an object without a prototype", () => driver({ project: fails(Object.create(null)) }), "null prototype"],
     ["half of a surrogate pair", () => driver({ project: fails(new Error("\ud800")) }), "\ufffd"],
   ])("%s", async (_, initDriver, reason) => {
     expect((await replies([HELLO, init(0)], initDriver)).at(-1)).toEqual(failure(reason));

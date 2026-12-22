@@ -51,6 +51,10 @@ describe("the encoding of spec/itf.md §3", () => {
     ['{"tag":"None","value":{"#tup":[]}}', new QuintVariant("None")],
     ['{"tag":"Bag","value":[]}', new QuintVariant("Bag", [])],
     ['{"name":"x","value":{}}', { name: "x", value: {} }],
+    ['{"other":{"#bigint":"1"},"tag":"a"}', { other: 1n, tag: "a" }],
+    ['{"tag":"A"}', { tag: "A" }],
+    ['{"tag":true,"value":true}', { tag: true, value: true }],
+    ['{"tag":"A","value":true,"x":true}', { tag: "A", value: true, x: true }],
     ['{"__proto__":true,"constructor":false}', JSON.parse('{"__proto__":true,"constructor":false}')],
   ])("%s", (text, value) => {
     expect(encode(value)).toBe(text);
@@ -79,17 +83,21 @@ describe("the encoding of spec/itf.md §3", () => {
     '{"#map":[["a",true],["a",false]]}',
     '{"#meta":{}}',
     '{"x":true,"#y":true}',
-    '{"tag":"A"}',
-    '{"tag":true,"value":true}',
-    '{"tag":"A","value":true,"x":true}',
     '{"tag":"A","value":null}',
+    '{"tag":null,"value":true}',
     "[null]",
   ])("rejects %s", (text) => {
     expect(() => decode(text)).toThrow(QuintValueError);
   });
 
-  test("a state can have a variable with the name tag", () => {
-    expect(encodeState({ tag: 1n, value: true })).toBe('{"tag":{"#bigint":"1"},"value":true}');
+  test("a damaged variant is a record, which never equals the variant", () => {
+    const variant = canonicalText(decode('{"tag":"A","value":true}'));
+    expect(canonicalText(decode('{"tag":"A"}'))).not.toBe(variant);
+    expect(canonicalText(decode('{"tag":"A","value":true,"x":true}'))).not.toBe(variant);
+  });
+
+  test("a state can have the variables tag and value", () => {
+    expect(encodeState({ tag: "a", value: true })).toBe('{"tag":"a","value":true}');
   });
 
   test("the nesting is limited to 127, with the message around the state", () => {
@@ -135,7 +143,7 @@ describe("values that are not Quint values", () => {
     ["a symbol", Symbol("s"), "symbol"],
     ["half of a surrogate pair", "\ud800", "surrogate"],
     ["half of a surrogate pair in a name", { "\ud800": 1n }, "surrogate"],
-    ["a record with the field tag", { tag: "A", value: 1n }, "QuintVariant"],
+    ["a record that looks like a variant", { tag: "A", value: 1n }, "QuintVariant"],
     ["a name that starts with #", { "#bigint": "1" }, "#"],
     ["a symbol as a name", { [Symbol("s")]: 1n }, "Symbol(s)"],
   ])("%s", (_, value, reason) => {

@@ -25,12 +25,9 @@ export function decodeValue(json: JsonValue): QuintValue {
   if (marker !== undefined) {
     return decodeMarked(marker, json);
   }
-  if (json.has("tag")) {
-    const tag = json.get("tag");
-    const value = json.get("value");
-    if (json.size !== 2 || typeof tag !== "string" || value === undefined) {
-      throw new QuintValueError('a value with the key "tag" must have exactly a string "tag" and a "value"');
-    }
+  const tag = json.get("tag");
+  const value = json.get("value");
+  if (json.size === 2 && typeof tag === "string" && value !== undefined) {
     return new QuintVariant(tag, decodeValue(value));
   }
   return decodeFields(json);

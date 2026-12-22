@@ -54,8 +54,16 @@ export async function runCore(
     signal?.throwIfAborted();
     return { exitCode, output: readFileSync(outputFile, "utf8"), errors: readFileSync(errorFile, "utf8") };
   } finally {
-    // On Windows, a process that the driver left behind can still hold the file.
-    rmSync(directory, { recursive: true, force: true, maxRetries: 5 });
+    removeQuietly(directory);
+  }
+}
+
+/** On Windows, a process that the driver left behind can still hold a file. That must not hide the result. */
+function removeQuietly(directory: string): void {
+  try {
+    rmSync(directory, { recursive: true, force: true });
+  } catch (error) {
+    console.error(`quint-connector: cannot remove ${directory}: ${(error as Error).message}`);
   }
 }
 

@@ -8,11 +8,14 @@ import { claimStandardStreams, type ProtocolStreams, readLines } from "./streams
  */
 export async function runDriver(config: DriverConfig, init: InitDriver): Promise<never> {
   let exitCode = 1;
+  const session = new Session(config, init, log);
   try {
-    exitCode = await serve(claimStandardStreams(), new Session(config, init, log));
+    exitCode = await serve(claimStandardStreams(), session);
   } catch (error) {
     log(error);
   }
+  // Without a shutdown request, a trace can still be open.
+  await session.abandon();
   // On some platforms, standard error is asynchronous. A timer or a server of the implementation would keep the
   // process alive, so it must not end on its own.
   await new Promise((resolve) => process.stderr.write("", resolve));
@@ -28,7 +31,6 @@ async function serve(streams: ProtocolStreams, session: Session): Promise<number
     }
   }
   log(new Error("standard input ended without a shutdown request"));
-  await session.abandon();
   return 1;
 }
 

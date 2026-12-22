@@ -196,6 +196,8 @@ await replayFile([process.execPath, "--import", "tsx", "test/form-driver.tsx"], 
 - `QuintSet` and `QuintMap` compare elements and keys by content, so
   `set.has(new QuintTuple(1n, 2n))` works. Their constructors accept a
   JavaScript `Set` or `Map`. A repeated element or key is an error.
+- A record cannot have exactly the fields `tag`, a string, and `value`, because
+  its encoding is that of a variant. Such a record is an error.
 - An object of a class is not a record. Name its properties:
   `{ name: user.name }`.
 

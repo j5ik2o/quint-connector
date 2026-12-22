@@ -14,7 +14,10 @@ import { MAX_DEPTH } from "./json.ts";
 export type QuintValue =
   bigint | boolean | string | readonly QuintValue[] | QuintRecord | QuintTuple | QuintSet | QuintMap | QuintVariant;
 
-/** A record, with one property for each field. A record that the library reads has no prototype. */
+/**
+ * A record, with one property for each field. A record that the library reads has no prototype. A record with exactly
+ * the fields `tag`, a string, and `value` is an error, because its encoding is that of a {@link QuintVariant}.
+ */
 export type QuintRecord = { readonly [name: string]: QuintValue };
 
 /** A value has another type than the driver expects, does not fit, or cannot exist in Quint. */
@@ -226,17 +229,19 @@ export function snapshot(value: unknown, depth: number): QuintValue {
     return snapshotList(value, depth);
   }
   if (isRecord(value)) {
-    if (Object.hasOwn(value, "tag")) {
+    const record = snapshotFields(value, "field", depth);
+    if (typeof record.tag === "string" && record.value !== undefined && Object.keys(record).length === 2) {
       throw new QuintValueError(
-        'a record must not have a field with the name "tag". Use new QuintVariant(tag, value) for a sum type.',
+        'a record must not have exactly the fields "tag", a string, and "value", because its encoding is that of a ' +
+          "variant. Use new QuintVariant(tag, value) for a sum type.",
       );
     }
-    return snapshotFields(value, "field", depth);
+    return record;
   }
   throw new QuintValueError(`expected a Quint value, but got ${describe(value)}`);
 }
 
-/** Copies a record, or a state. A state can have a variable with the name `tag`. */
+/** Copies the fields of a record, or the variables of a state. */
 export function snapshotFields(record: object, what: string, depth: number): QuintRecord {
   checkDepth(depth);
   const copy: Record<string, QuintValue> = Object.create(null);

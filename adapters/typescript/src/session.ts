@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { encodeFields } from "./codec.ts";
 import type { Driver, DriverConfig, InitDriver } from "./driver.ts";
 import { PROTOCOL_VERSION, parseRequest, type Request } from "./request.ts";
@@ -140,8 +141,8 @@ async function project(driver: Driver): Promise<string> {
   return `{"ok":true,"state":${encodeFields(snapshotFields(state, "variable", 0), 1)}}`;
 }
 
-/** JavaScript can throw any value, and an error can have an empty message. */
+/** JavaScript can throw any value, also one that has no conversion to a string. */
 function reasonOf(error: unknown): string {
-  const text = error instanceof Error ? error.message.trim() || error.name : String(error);
-  return text.toWellFormed() || "the driver threw an empty string";
+  const text = error instanceof Error ? error.message : error;
+  return (typeof text === "string" && text.trim() !== "" ? text : inspect(error)).toWellFormed();
 }

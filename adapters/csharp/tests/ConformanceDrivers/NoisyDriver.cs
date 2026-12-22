@@ -50,17 +50,18 @@ internal sealed class NoisyDriver : IDriver
                 break;
             case "LeaveWorkRunning":
                 new Thread(() => Thread.Sleep(Timeout.Infinite)).Start();
-                using (OperatingSystem.IsWindows()
-                    ? Process.Start("ping.exe", "-n 60 127.0.0.1")
-                    : Process.Start("/bin/sleep", "60"))
-                {
-                }
+                StartSleep().Dispose();
 
                 break;
             default:
                 throw new ArgumentException($"no handler for the action '{action}'");
         }
     }
+
+    /// <summary>Starts a child process that runs for a minute.</summary>
+    public static Process StartSleep() => OperatingSystem.IsWindows()
+        ? Process.Start("ping.exe", "-n 60 127.0.0.1")
+        : Process.Start("/bin/sleep", "60");
 
     public QuintRecord Project() => new(("inputBytes", _inputBytes));
 
