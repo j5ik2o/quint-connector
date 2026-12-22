@@ -11,6 +11,8 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -103,6 +105,29 @@ class QuintReplayTest {
             ReplayFailedError.class,
             () -> QuintReplay.withDriver(FaultyDriver.class, "throw", "no more \"stock\"").replayFiles(TRACE));
     assertEquals("trace 0 step 1 action Decrement: driver error: no more \"stock\"", error.getMessage());
+  }
+
+  @Test
+  void anArgumentWithAWildcardReachesTheDriver() throws IOException {
+    for (String argument : List.of("*", "gradle?", "*.kts \\\"@\\", "*\n")) {
+      assertReachesTheDriver(argument, System.getProperty("java.class.path"));
+    }
+  }
+
+  private void assertReachesTheDriver(String argument, String classPath) throws IOException {
+    String mark = directory.getFileName().toString();
+    QuintReplay replay =
+        QuintReplay.withDriver(classPath, FaultyDriver.class, "throw", argument, "", mark);
+    ReplayFailedError error =
+        assertThrows(ReplayFailedError.class, () -> replay.replayFiles(TRACE));
+    assertEquals(Optional.of(argument), error.failure().reason());
+
+    Path temporary = Path.of(System.getProperty("java.io.tmpdir"));
+    try (DirectoryStream<Path> files = Files.newDirectoryStream(temporary, "quint-connector-*.args")) {
+      for (Path file : files) {
+        assertFalse(Files.readString(file, StandardCharsets.ISO_8859_1).contains(mark), file.toString());
+      }
+    }
   }
 
   @Test
