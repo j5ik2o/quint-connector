@@ -20,7 +20,7 @@ export interface ReplayOptions {
   readonly stepTimeoutMs?: number | undefined;
   /** Starts a new driver process for each trace. */
   readonly restartPerTrace?: boolean | undefined;
-  /** Stops the core and the driver, for example when Vitest cancels the test. */
+  /** Stops the core, Quint, and the driver, for example when Vitest cancels the test. */
   readonly signal?: AbortSignal | undefined;
 }
 

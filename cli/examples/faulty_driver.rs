@@ -27,6 +27,7 @@
 #![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
 #![cfg_attr(not(test), deny(clippy::expect_used))]
 
+mod alive;
 #[expect(dead_code, reason = "this driver has a request loop of its own")]
 mod serve;
 
@@ -34,36 +35,9 @@ use counter_example::CounterDriver;
 use quint_connector_core::domain::json::parse_json;
 use serde_json::Value as Json;
 use std::error::Error;
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::OpenOptions;
 use std::io::{self, BufRead, Write};
-use std::path::{Path, PathBuf};
-use std::process::{exit, Command, Stdio};
-use std::thread::sleep;
-use std::time::Duration;
-
-fn hang() -> ! {
-  sleep(Duration::from_secs(600));
-  exit(0)
-}
-
-fn lock_alive(dir: &Path, name: &str) -> io::Result<File> {
-  let file = File::create(dir.join(name))?;
-  file.lock()?;
-  Ok(file)
-}
-
-/// Start a process that outlives this driver, so nothing waits for it.
-fn spawn_child(dir: &Path, stdout: Stdio) -> io::Result<()> {
-  Command::new(std::env::current_exe()?).arg("child").stdout(stdout).spawn()?;
-  let is_alive = || match File::open(dir.join("alive-child")) {
-    | Ok(file) => matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
-    | Err(_) => false,
-  };
-  while !is_alive() {
-    sleep(Duration::from_millis(5));
-  }
-  Ok(())
-}
+use std::process::{exit, Stdio};
 
 fn request_name(request: &Json) -> Option<String> {
   let op = request["op"].as_str()?;
@@ -82,13 +56,12 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
-  let dir = PathBuf::from(std::env::var_os("FAULTY_DRIVER_DIR").ok_or("FAULTY_DRIVER_DIR is not set")?);
+  let dir = alive::directory()?;
   let args: Vec<String> = std::env::args().skip(1).collect();
   if args == ["child"] {
-    let _alive = lock_alive(&dir, "alive-child")?;
-    hang();
+    alive::run_as_child(&dir)?;
   }
-  let _alive = lock_alive(&dir, "alive-driver")?;
+  let _alive = alive::lock(&dir, "alive-driver")?;
   let arg = |i: usize| args.get(i).map_or("", String::as_str);
   let (at, fault, text) = (arg(0), arg(1), arg(2));
 
@@ -128,25 +101,25 @@ fn run() -> Result<(), Box<dyn Error>> {
         write(&reply)?;
         exit(text.parse()?);
       },
-      | "hang" => hang(),
+      | "hang" => alive::hang(),
       | "hang-after-reply" => {
         write(&reply)?;
-        hang();
+        alive::hang();
       },
       | "child" => {
-        spawn_child(&dir, Stdio::inherit())?;
+        alive::spawn_child(&dir, Stdio::inherit())?;
         write(&reply)?;
       },
       | "quiet-child" => {
-        spawn_child(&dir, Stdio::null())?;
+        alive::spawn_child(&dir, Stdio::null())?;
         write(&reply)?;
       },
       | "child-then-hang" => {
-        spawn_child(&dir, Stdio::inherit())?;
-        hang();
+        alive::spawn_child(&dir, Stdio::inherit())?;
+        alive::hang();
       },
       | "child-then-exit" => {
-        spawn_child(&dir, Stdio::inherit())?;
+        alive::spawn_child(&dir, Stdio::inherit())?;
         exit(3);
       },
       | "stderr" => {

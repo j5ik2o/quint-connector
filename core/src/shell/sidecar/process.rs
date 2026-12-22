@@ -5,10 +5,10 @@
 //! core never has to drain it.
 
 use super::DriverCommand;
-use process_wrap::std::{ChildWrapper, CommandWrap};
+use crate::shell::process_tree::ProcessTree;
 use serde_json::Value as Json;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -49,41 +49,29 @@ enum Event {
   WriteFailed(std::io::Error),
 }
 
-/// A running driver. Dropping it kills the process and its children.
+/// A running driver. Dropping it kills the process and its children, unless
+/// the run passed and the driver ended as the protocol says.
 pub struct DriverProcess {
-  child: Box<dyn ChildWrapper>,
+  tree: ProcessTree,
   /// `None` closes the driver's stdin.
   requests: Option<Sender<Vec<u8>>>,
   events: Receiver<Event>,
-  /// The run passed and the driver ended as the protocol says, so there is
-  /// nothing to kill.
-  finished: bool,
 }
 
 impl DriverProcess {
   pub fn start(command: &DriverCommand) -> Result<Self, String> {
-    let mut wrapped = CommandWrap::with_new(&command.program, |c| {
-      c.args(&command.args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
-    });
-    #[cfg(unix)]
-    wrapped.wrap(process_wrap::std::ProcessGroup::leader());
-    #[cfg(windows)]
-    wrapped.wrap(process_wrap::std::JobObject);
-
-    let cannot_start = |e: std::io::Error| format!("cannot start the driver {:?}: {e}", command.program);
-    let mut child = spawn(&mut wrapped).map_err(cannot_start)?;
-    let (stdin, stdout) = (child.stdin().take(), child.stdout().take());
+    let mut process = Command::new(&command.program);
+    process.args(&command.args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit());
+    let mut tree =
+      ProcessTree::spawn(process).map_err(|e| format!("cannot start the driver {:?}: {e}", command.program))?;
+    let (stdin, stdout) = tree.take_pipes().ok_or("the driver has no stdin or no stdout")?;
     let (requests, written) = channel();
     // Bounded, so that lines that nobody reads do not pile up.
     let (sender, events) = sync_channel(1);
-    let process = DriverProcess { child, requests: Some(requests), events, finished: false };
-    let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
-      return Err("the driver has no stdin or no stdout".to_string());
-    };
     let write_events = sender.clone();
     thread::spawn(move || write_requests(stdin, &written, &write_events));
     thread::spawn(move || read_replies(stdout, &sender));
-    Ok(process)
+    Ok(DriverProcess { tree, requests: Some(requests), events })
   }
 
   /// Send one request and return the next line that the driver writes.
@@ -117,7 +105,9 @@ impl DriverProcess {
     }
     match self.wait_for_exit(deadline.remaining()) {
       | Some(status) if status.success() => {
-        self.finished = passed;
+        if passed {
+          self.tree.release();
+        }
         Ok(())
       },
       | Some(status) => Err(format!("the driver ended with {status} after shutdown")),
@@ -146,7 +136,7 @@ impl DriverProcess {
   fn wait_for_exit(&mut self, limit: Duration) -> Option<ExitStatus> {
     let deadline = Deadline::after(limit);
     loop {
-      if let Ok(Some(status)) = self.child.inner_mut().try_wait() {
+      if let Ok(Some(status)) = self.tree.try_wait() {
         return Some(status);
       }
       let remaining = deadline.remaining();
@@ -156,88 +146,6 @@ impl DriverProcess {
       thread::sleep(remaining.min(EXIT_POLL_INTERVAL));
     }
   }
-}
-
-impl Drop for DriverProcess {
-  fn drop(&mut self) {
-    if self.finished {
-      #[cfg(unix)]
-      running_groups().remove(&self.child.id());
-      return;
-    }
-    kill_all(&mut *self.child);
-    // Reaps the process, so that no zombie is left either.
-    let _ = self.child.wait();
-  }
-}
-
-#[cfg(not(unix))]
-fn spawn(command: &mut CommandWrap) -> std::io::Result<Box<dyn ChildWrapper>> {
-  command.spawn()
-}
-
-#[cfg(not(unix))]
-fn kill_all(child: &mut dyn ChildWrapper) {
-  let _ = child.start_kill();
-  let _ = child.inner_mut().start_kill();
-}
-
-/// The process groups of the drivers that run now, for the signal handler.
-#[cfg(unix)]
-static RUNNING_GROUPS: std::sync::Mutex<std::collections::BTreeSet<u32>> =
-  std::sync::Mutex::new(std::collections::BTreeSet::new());
-
-#[cfg(unix)]
-fn running_groups() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<u32>> {
-  RUNNING_GROUPS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-#[cfg(unix)]
-fn spawn(command: &mut CommandWrap) -> std::io::Result<Box<dyn ChildWrapper>> {
-  // Locked across the spawn, so that a signal cannot miss the new driver.
-  let mut groups = running_groups();
-  let child = command.spawn()?;
-  groups.insert(child.id());
-  Ok(child)
-}
-
-#[cfg(unix)]
-fn kill_all(child: &mut dyn ChildWrapper) {
-  let mut groups = running_groups();
-  // The group first: it lives as long as its leader is not reaped.
-  let _ = child.start_kill();
-  let _ = child.inner_mut().start_kill();
-  groups.remove(&child.id());
-}
-
-/// Kill the running drivers when this process gets SIGINT or SIGTERM, and
-/// then end as the signal asks. A driver has a process group of its own, so
-/// Ctrl-C in a terminal does not reach it.
-///
-/// On Windows a driver shares the console and gets Ctrl-C itself.
-///
-/// # Errors
-///
-/// Returns an error when the signal handler cannot be installed.
-pub fn kill_drivers_on_signal() -> std::io::Result<()> {
-  #[cfg(unix)]
-  {
-    use nix::sys::signal::{killpg, Signal};
-    use signal_hook::consts::{SIGINT, SIGTERM};
-
-    let mut signals = signal_hook::iterator::Signals::new([SIGINT, SIGTERM])?;
-    thread::spawn(move || {
-      if let Some(signal) = signals.forever().next() {
-        // Locked until this process ends, so that no new driver starts.
-        let groups = running_groups();
-        for group in groups.iter() {
-          let _ = killpg(nix::unistd::Pid::from_raw(*group as i32), Signal::SIGKILL);
-        }
-        let _ = signal_hook::low_level::emulate_default_handler(signal);
-      }
-    });
-  }
-  Ok(())
 }
 
 fn timed_out(deadline: &Deadline) -> String {

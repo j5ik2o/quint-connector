@@ -4,7 +4,7 @@
 //! The pinned Quint version is checked before generation so a replay
 //! can never silently run under another Quint.
 
-use super::trace_file::natural_order;
+use super::{process_tree::output, trace_file::natural_order};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -36,10 +36,9 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
 /// Returns a [`ShellError`] when Quint cannot be run, fails, or prints
 /// nothing.
 pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
-  let output = Command::new(quint_bin)
-    .arg("--version")
-    .output()
-    .map_err(|e| ShellError(format!("cannot run {quint_bin} --version: {e}")))?;
+  let mut command = Command::new(quint_bin);
+  command.arg("--version");
+  let output = output(command).map_err(|e| ShellError(format!("cannot run {quint_bin} --version: {e}")))?;
   if !output.status.success() {
     return err(format!(
       "{quint_bin} --version failed with status {}: {}",
@@ -118,7 +117,8 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, Sh
   check_quint_version(quint_bin)?;
   std::fs::create_dir_all(out_dir).map_err(|e| ShellError(format!("cannot create {}: {e}", out_dir.display())))?;
   let out_pattern = out_dir.join("trace_{seq}.itf.json");
-  let output = Command::new(quint_bin)
+  let mut command = Command::new(quint_bin);
+  command
     .arg("run")
     .arg("--mbt")
     // The TypeScript backend is Quint's reference simulator and needs no
@@ -138,9 +138,8 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, Sh
     .arg(main_module)
     .arg(spec_path)
     .arg("--out-itf")
-    .arg(&out_pattern)
-    .output()
-    .map_err(|e| ShellError(format!("cannot run {quint_bin}: {e}")))?;
+    .arg(&out_pattern);
+  let output = output(command).map_err(|e| ShellError(format!("cannot run {quint_bin}: {e}")))?;
   if !output.status.success() {
     return err(format!(
       "quint run --mbt failed with status {}: {}",
