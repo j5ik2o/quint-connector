@@ -28,6 +28,11 @@ pub fn resolve_seed(explicit: Option<&str>, env_seed: Option<&str>, generated: &
   Ok(generated.to_string())
 }
 
+/// The end of a one-line report, which names the seed when it is known.
+pub fn seed_suffix(seed: Option<&str>) -> String {
+  seed.map(|seed| format!(" (seed {seed})")).unwrap_or_default()
+}
+
 /// Check that a seed string is a valid hex seed.
 ///
 /// # Errors

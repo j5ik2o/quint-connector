@@ -43,14 +43,29 @@ pub enum QuintValue {
 }
 
 impl QuintValue {
+  /// A record with these fields.
+  pub fn record<const N: usize>(fields: [(&str, QuintValue); N]) -> Self {
+    QuintValue::Record(fields.into_iter().map(|(name, value)| (name.to_string(), value)).collect())
+  }
+
+  /// A variant of a sum type that carries `value`.
+  pub fn variant(tag: impl Into<String>, value: QuintValue) -> Self {
+    QuintValue::Variant { tag: tag.into(), value: Box::new(value) }
+  }
+
+  /// A variant without a payload. In Quint it carries the empty tuple.
+  pub fn unit_variant(tag: impl Into<String>) -> Self {
+    QuintValue::variant(tag, QuintValue::Tup(vec![]))
+  }
+
   /// The `None` sum-type value: tag `"None"`, carrying the empty tuple.
   pub fn none() -> Self {
-    QuintValue::Variant { tag: "None".to_string(), value: Box::new(QuintValue::Tup(vec![])) }
+    QuintValue::unit_variant("None")
   }
 
   /// The `Some(v)` sum-type value.
   pub fn some(value: QuintValue) -> Self {
-    QuintValue::Variant { tag: "Some".to_string(), value: Box::new(value) }
+    QuintValue::variant("Some", value)
   }
 
   /// If this value is `Some(v)`, return `Some(v)`. If it is `None`,
@@ -83,6 +98,103 @@ impl QuintValue {
     }
   }
 
+  /// If this value is a boolean, return it.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a boolean.
+  pub fn as_bool(&self) -> Result<bool, String> {
+    match self {
+      | QuintValue::Bool(b) => Ok(*b),
+      | other => Err(format!("expected a boolean, got {other}")),
+    }
+  }
+
+  /// If this value is a string, return it.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a string.
+  pub fn as_str(&self) -> Result<&str, String> {
+    match self {
+      | QuintValue::Str(s) => Ok(s),
+      | other => Err(format!("expected a string, got {other}")),
+    }
+  }
+
+  /// If this value is a tuple, return its elements.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a tuple.
+  pub fn as_tuple(&self) -> Result<&[QuintValue], String> {
+    match self {
+      | QuintValue::Tup(items) => Ok(items),
+      | other => Err(format!("expected a tuple, got {other}")),
+    }
+  }
+
+  /// If this value is a list, return its elements.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a list.
+  pub fn as_list(&self) -> Result<&[QuintValue], String> {
+    match self {
+      | QuintValue::List(items) => Ok(items),
+      | other => Err(format!("expected a list, got {other}")),
+    }
+  }
+
+  /// If this value is a set, return its elements.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a set.
+  pub fn as_set(&self) -> Result<&BTreeSet<QuintValue>, String> {
+    match self {
+      | QuintValue::Set(items) => Ok(items),
+      | other => Err(format!("expected a set, got {other}")),
+    }
+  }
+
+  /// If this value is a map, return its entries.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a map.
+  pub fn as_map(&self) -> Result<&BTreeMap<QuintValue, QuintValue>, String> {
+    match self {
+      | QuintValue::Map(entries) => Ok(entries),
+      | other => Err(format!("expected a map, got {other}")),
+    }
+  }
+
+  /// If this value is a record, return its fields.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a record.
+  pub fn as_record(&self) -> Result<&BTreeMap<String, QuintValue>, String> {
+    match self {
+      | QuintValue::Record(fields) => Ok(fields),
+      | other => Err(format!("expected a record, got {other}")),
+    }
+  }
+
+  /// If this value is a variant of a sum type, return its name and its
+  /// payload. The payload is the empty tuple when the variant has none.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not a variant.
+  pub fn as_variant(&self) -> Result<(&str, &QuintValue), String> {
+    match self {
+      | QuintValue::Variant { tag, value } => Ok((tag, value)),
+      | other => Err(format!("expected a variant of a sum type, got {other}")),
+    }
+  }
+
   /// If this value is a record, return the named field.
   pub fn field(&self, name: &str) -> Option<&QuintValue> {
     match self {
@@ -91,6 +203,42 @@ impl QuintValue {
     }
   }
 }
+
+impl From<bool> for QuintValue {
+  fn from(value: bool) -> Self {
+    QuintValue::Bool(value)
+  }
+}
+
+impl From<&str> for QuintValue {
+  fn from(value: &str) -> Self {
+    QuintValue::Str(value.to_string())
+  }
+}
+
+impl From<String> for QuintValue {
+  fn from(value: String) -> Self {
+    QuintValue::Str(value)
+  }
+}
+
+impl From<BigInt> for QuintValue {
+  fn from(value: BigInt) -> Self {
+    QuintValue::Int(value)
+  }
+}
+
+macro_rules! from_integers {
+  ($($integer:ty)*) => {
+    $(impl From<$integer> for QuintValue {
+      fn from(value: $integer) -> Self {
+        QuintValue::Int(BigInt::from(value))
+      }
+    })*
+  };
+}
+
+from_integers!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize);
 
 fn write_items<'a>(
   f: &mut fmt::Formatter<'_>,

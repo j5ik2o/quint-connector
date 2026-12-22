@@ -16,34 +16,31 @@
 
 mod driver;
 
-use std::{collections::BTreeSet, path::PathBuf};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 
-use driver::InventoryDriver;
-use inventory_example::broken;
-use quint_connector_core::{replay_trace, shell::trace_file::read_trace_file, ItfTrace, QuintValue};
+use driver::{Cancel, InventoryDriver};
+use inventory_example::{broken, Inventory};
+use quint_connector::{Driver, DriverError, Picks, QuintReplay, State};
 
+/// `cargo test` runs the tests in the directory of the package.
+const TRACES: &str = "../inventory/traces";
 const TRACE_COUNT: usize = 3;
 const STEPS_PER_TRACE: usize = 20;
 
-fn trace(index: usize) -> ItfTrace {
-  let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../inventory/traces/inventory_{index}.itf.json"));
-  read_trace_file(&path).unwrap_or_else(|e| panic!("{e}"))
+fn replay(cancel: Cancel) -> QuintReplay<InventoryDriver> {
+  QuintReplay::new(InventoryDriver::config(), move |_picks| Ok(InventoryDriver::new(cancel)))
 }
 
 #[test]
 fn the_inventory_follows_the_specification() {
-  let mut driver = InventoryDriver::new();
-  for index in 0..TRACE_COUNT {
-    let outcome =
-      replay_trace(&trace(index), &mut driver, &InventoryDriver::config(), index).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(outcome.steps_checked, STEPS_PER_TRACE);
-  }
+  let pass = replay(Inventory::cancel).replay_files([TRACES]).unwrap();
+  let steps: Vec<usize> = pass.traces().iter().map(|trace| trace.steps_checked).collect();
+  assert_eq!(steps, [STEPS_PER_TRACE; TRACE_COUNT]);
 }
 
 #[test]
 fn cancelling_twice_is_caught_when_it_returns_the_units_twice() {
-  let mut driver = InventoryDriver::with_cancel(broken::cancel);
-  let error = replay_trace(&trace(0), &mut driver, &InventoryDriver::config(), 0).expect_err("the bug must be found");
+  let error = replay(broken::cancel).replay_files([TRACES]).expect_err("the bug must be found");
   assert_eq!(
     error.to_string(),
     "trace 0 step 15 action Cancel: field available diverged: \
@@ -51,18 +48,43 @@ fn cancelling_twice_is_caught_when_it_returns_the_units_twice() {
   );
 }
 
+/// Records each request with its outcome. When the replay passes, the outcome
+/// is the one in the trace.
+struct Recorder {
+  driver: InventoryDriver,
+  seen: Rc<RefCell<BTreeSet<String>>>,
+}
+
+impl Recorder {
+  fn record(&self, action: &str) {
+    self.seen.borrow_mut().insert(format!("{action} -> {}", self.driver.last_outcome()));
+  }
+}
+
+impl Driver for Recorder {
+  fn step(&mut self, action: &str, picks: &Picks) -> Result<(), DriverError> {
+    self.driver.step(action, picks)?;
+    self.record(action);
+    Ok(())
+  }
+
+  fn project(&self) -> Result<State, DriverError> {
+    self.driver.project()
+  }
+}
+
 // A replay proves nothing about a request that no trace contains.
 #[test]
 fn the_traces_contain_every_request_with_every_outcome() {
-  let mut seen = BTreeSet::new();
-  for index in 0..TRACE_COUNT {
-    for state in trace(index).states {
-      let Some(QuintValue::Variant { tag, .. }) = state.state.get("lastOutcome") else {
-        panic!("trace {index} state {} has no outcome", state.index);
-      };
-      seen.insert(format!("{} -> {tag}", state.action));
-    }
-  }
+  let seen = Rc::new(RefCell::new(BTreeSet::new()));
+  let recorded = Rc::clone(&seen);
+  let replay = QuintReplay::new(InventoryDriver::config(), move |_picks| {
+    let recorder = Recorder { driver: InventoryDriver::new(Inventory::cancel), seen: Rc::clone(&recorded) };
+    recorder.record("init");
+    Ok(recorder)
+  });
+  replay.replay_files([TRACES]).unwrap();
+
   let expected = [
     "init -> NoRequest",
     "Receive -> Accepted",
@@ -76,5 +98,5 @@ fn the_traces_contain_every_request_with_every_outcome() {
     "Ship -> UnknownReservation",
     "Ship -> ReservationClosed",
   ];
-  assert_eq!(seen, expected.map(String::from).into());
+  assert_eq!(*seen.borrow(), expected.map(String::from).into());
 }

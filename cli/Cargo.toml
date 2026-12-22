@@ -10,6 +10,8 @@ repository = "https://github.com/j5ik2o/quint-connector"
 [[bin]]
 name = "quint-connector"
 path = "src/main.rs"
+# The documentation of the library quint-connector has the same file names.
+doc = false
 
 [dependencies]
 quint-connector-core = { path = "../core" }

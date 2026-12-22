@@ -11,7 +11,8 @@ Rust-only MBT framework by Informal Systems
 (https://github.com/quint-co/quint-connect). quint-connector is a
 separate project: one Rust core plus thin per-language adapters, so
 the same Quint specification can be replayed against Rust, Java, C#,
-TypeScript, JavaScript, C, and Flutter implementations.
+TypeScript, JavaScript, C, and Flutter implementations. For Rust code,
+[compare the two](adapters/rust/README.md#this-library-or-quint-connect).
 
 ## The idea
 
@@ -54,13 +55,14 @@ quint-connector/
   cli/                   # the `quint-connector` binary (thin)
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
+    rust/                # Rust library for cargo test, which calls the core in process
     java/                # Java library for drivers, and a JUnit 5 helper
     flutter/             # Dart library for drivers, and a helper for dart test and flutter test
     csharp/              # C# library for drivers, and an xUnit helper
     typescript/          # TypeScript and JavaScript library for drivers, and a test helper
     c/                   # C library for drivers, and a CTest helper
   release/               # scripts that build and check the packages, see RELEASING.md
-  examples/counter/      # Rust Driver + State example (in-process mode)
+  examples/counter/      # driver for the traits of the core, used by its tests
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
@@ -139,7 +141,70 @@ The [device and server sample](examples/device-cloud/README.md) goes one step
 further. One driver controls a C program and a Java server that exchange JSON
 messages over a network that fails.
 
+## Quick start for Rust
+
+You need Rust 1.95 or later. You do not need the `quint-connector` program,
+and you do not need Quint to replay committed traces.
+
+1. Add the library. It is not on crates.io yet:
+
+   ```toml
+   [dev-dependencies]
+   quint-connector = { git = "https://github.com/j5ik2o/quint-connector" }
+   ```
+
+2. Put traces of your specification into `tests/traces`, for example the
+   `counter_*.itf.json` files in [`spec/conformance`](spec/conformance). To
+   generate traces, see the [inventory sample](examples/inventory/README.md#step-3-generate-the-traces).
+3. Write a test, for example `tests/counter.rs`. The driver executes the
+   actions of the specification on your code, and shows the state of your code:
+
+   ```rust
+   use my_app::Counter;
+   use quint_connector::{Driver, DriverConfig, DriverError, Picks, QuintReplay, State};
+
+   struct CounterDriver(Counter);
+
+   impl Driver for CounterDriver {
+     fn step(&mut self, action: &str, picks: &Picks) -> Result<(), DriverError> {
+       // Quint integers have no size limit, so the conversion can fail.
+       let amount = i64::try_from(picks.get("amount")?.as_int()?)?;
+       match action {
+         "Increment" => self.0.add(amount),
+         "Decrement" => self.0.add(-amount),
+         other => return Err(format!("no handler for the action {other}").into()),
+       }
+       Ok(())
+     }
+
+     fn project(&self) -> Result<State, DriverError> {
+       Ok(State::from([("count", self.0.count())]))
+     }
+   }
+
+   #[test]
+   fn the_counter_follows_the_specification() {
+     let config = DriverConfig::new(["count"], ["Increment", "Decrement"]);
+     // This closure runs at the start of every trace, with the picks of `init`.
+     let replay = QuintReplay::new(config, |_picks| Ok(CounterDriver(Counter::new())));
+     replay.replay_files(["tests/traces"]).unwrap();
+   }
+   ```
+
+4. Run `cargo test`. A difference fails the test with the position, the field,
+   and both values:
+
+   ```
+   trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
+   ```
+
+The [guide to the library](adapters/rust/README.md) describes the values, new
+traces, and the limits.
+
 ## Usage
+
+This section is about the program, which the other languages need. In Rust, the
+[library](adapters/rust/README.md) replaces it.
 
 `quint-connector` replays traces against a driver, a program that you
 write in the language of the implementation. In Java, a

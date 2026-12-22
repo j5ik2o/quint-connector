@@ -24,6 +24,22 @@ pub struct Config {
 }
 
 impl Config {
+  /// Build a config from the names that a driver declares. A repeated name
+  /// is an error, because it is probably a typing error for a field or an
+  /// action that is then missing. [`Config::validate`] checks the rest.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message that holds the repeated name.
+  pub fn from_names(compare_fields: Vec<String>, known_actions: Vec<String>) -> Result<Self, String> {
+    for (key, names) in [("compare_fields", &compare_fields), ("known_actions", &known_actions)] {
+      if let Some((_, name)) = names.iter().enumerate().find(|(i, name)| names[..*i].contains(name)) {
+        return Err(format!("{key:?} holds {name:?} twice"));
+      }
+    }
+    Ok(Config { compare_fields, known_actions: known_actions.into_iter().collect() })
+  }
+
   /// Validate the config. Returns an error for an empty comparison
   /// scope or an empty action table.
   ///
@@ -228,6 +244,10 @@ impl ReplayError {
     }
   }
 
+  pub(crate) fn no_trace() -> Self {
+    ReplayError::InvalidConfig("there is no trace to replay".to_string())
+  }
+
   fn driver(trace_index: usize, step_index: usize, action: &str, reason: String) -> Self {
     ReplayError::DriverError {
       position: Some(Position { trace_index, step_index, action: action.to_string() }),
@@ -266,6 +286,35 @@ pub trait State<D>: Sized + PartialEq {
   /// The value of one compared field. `None` means that this state
   /// has no such field, which fails the replay.
   fn field(&self, name: &str) -> Option<QuintValue>;
+}
+
+/// A driver that projects its state as named Quint values. With
+/// [`ProjectedState`] as [`Driver::State`], it needs no typed view.
+pub trait Project {
+  /// The state of the implementation, by field name.
+  ///
+  /// # Errors
+  ///
+  /// Returns the reason when the implementation state cannot be projected.
+  fn project(&self) -> Result<BTreeMap<String, QuintValue>, String>;
+}
+
+/// The state of a [`Project`] driver, or of the specification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectedState(BTreeMap<String, QuintValue>);
+
+impl<D: Project> State<D> for ProjectedState {
+  fn from_driver(driver: &D) -> Result<Self, String> {
+    driver.project().map(ProjectedState)
+  }
+
+  fn from_spec(value: &QuintValue) -> Result<Self, String> {
+    value.as_record().map(|fields| ProjectedState(fields.clone()))
+  }
+
+  fn field(&self, name: &str) -> Option<QuintValue> {
+    self.0.get(name).cloned()
+  }
 }
 
 /// A driver: the language-specific code that executes Quint actions
@@ -446,4 +495,22 @@ where
   }
 
   Ok(ReplayOutcome { trace_index, steps_checked: steps.len() })
+}
+
+/// Replay `traces` in order against one driver in this process, and stop at
+/// the first failure. The position in `traces` is the `trace_index`.
+///
+/// # Errors
+///
+/// Returns the first failure of [`replay_trace`]. An empty list of traces is
+/// a failure too.
+pub fn replay_traces<D: Driver>(
+  traces: &[ItfTrace],
+  driver: &mut D,
+  config: &Config,
+) -> Result<Vec<ReplayOutcome>, ReplayError> {
+  if traces.is_empty() {
+    return Err(ReplayError::no_trace());
+  }
+  traces.iter().enumerate().map(|(trace_index, trace)| replay_trace(trace, driver, config, trace_index)).collect()
 }

@@ -12,7 +12,7 @@ pub use command::DriverCommand;
 
 use crate::domain::{
   itf::ItfTrace,
-  replay::{replay_trace, Config, Driver, ReplayError, ReplayOutcome, State, Step},
+  replay::{replay_trace, Config, Driver, Project, ProjectedState, ReplayError, ReplayOutcome, Step},
   value::QuintValue,
 };
 use message::Hello;
@@ -58,7 +58,7 @@ impl From<ReplayError> for RunFailure {
 /// empty list of traces is a failure too.
 pub fn replay_traces(traces: &[ItfTrace], options: &SidecarOptions) -> Result<Vec<ReplayOutcome>, RunFailure> {
   if traces.is_empty() {
-    return Err(ReplayError::InvalidConfig("there is no trace to replay".to_string()).into());
+    return Err(ReplayError::no_trace().into());
   }
   let traces_per_process = if options.restart_per_trace { 1 } else { traces.len() };
   let mut outcomes = Vec::with_capacity(traces.len());
@@ -162,11 +162,8 @@ struct SidecarDriver<'s, 'a> {
   state: BTreeMap<String, QuintValue>,
 }
 
-#[derive(PartialEq)]
-struct SidecarState(BTreeMap<String, QuintValue>);
-
 impl Driver for SidecarDriver<'_, '_> {
-  type State = SidecarState;
+  type State = ProjectedState;
 
   fn init(&mut self, picks: &BTreeMap<String, QuintValue>) -> Result<(), String> {
     let deadline = Deadline::after(self.session.options.init_timeout);
@@ -183,19 +180,8 @@ impl Driver for SidecarDriver<'_, '_> {
   }
 }
 
-impl State<SidecarDriver<'_, '_>> for SidecarState {
-  fn from_driver(driver: &SidecarDriver<'_, '_>) -> Result<Self, String> {
-    Ok(SidecarState(driver.state.clone()))
-  }
-
-  fn from_spec(value: &QuintValue) -> Result<Self, String> {
-    match value {
-      | QuintValue::Record(fields) => Ok(SidecarState(fields.clone())),
-      | other => Err(format!("the specification state is not a record: {other}")),
-    }
-  }
-
-  fn field(&self, name: &str) -> Option<QuintValue> {
-    self.0.get(name).cloned()
+impl Project for SidecarDriver<'_, '_> {
+  fn project(&self) -> Result<BTreeMap<String, QuintValue>, String> {
+    Ok(self.state.clone())
   }
 }

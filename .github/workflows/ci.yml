@@ -33,6 +33,9 @@ jobs:
             echo "::error::[workspace.lints] names a lint that this toolchain does not know"
             exit 1
           fi
+      - name: Check that Quint is not installed
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
       - run: cargo test --workspace
       - name: Replay without Quint and without a network
         run: |
@@ -56,6 +59,10 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Check that Quint is not installed
+        shell: bash
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
       - run: cargo test --workspace
 
   quint:
@@ -109,6 +116,8 @@ jobs:
             echo "broken counter must fail" >&2
             exit 1
           fi
+      - name: Generate new traces and replay them with the Rust library
+        run: cargo test --package quint-connector --test conformance -- --ignored
       - name: Smoke-test cargo install
         run: |
           cargo install --path cli --locked

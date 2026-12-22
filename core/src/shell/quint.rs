@@ -88,14 +88,12 @@ pub struct GenerateTracesArgs<'a> {
   pub max_steps: u32,
   /// How many traces Quint must write (`--n-traces`).
   pub n_traces: u32,
-  /// The directory for the trace files. Created if it does not exist.
-  pub out_dir: &'a Path,
 }
 
-/// Generate ITF traces with `quint run --mbt` into `out_dir`.
-/// Returns the generated trace files, in order.
+/// Generate ITF traces with `quint run --mbt` into `out_dir`, which is
+/// created if it does not exist. Returns the generated trace files, in order.
 ///
-/// The shell creates `out_dir` if needed. Quint writes files named
+/// Quint writes files named
 /// `trace_{seq}.itf.json` when `--out-itf` ends in `{seq}`; this
 /// function passes exactly that pattern and collects the files it
 /// finds afterwards, sorted by `{seq}`.
@@ -105,7 +103,7 @@ pub struct GenerateTracesArgs<'a> {
 /// Returns a [`ShellError`] when the Quint version is not the pinned one,
 /// when the directory cannot be created or read, when Quint fails, or when
 /// the number of traces is not `n_traces`.
-pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, ShellError> {
+pub fn generate_traces(args: &GenerateTracesArgs<'_>, out_dir: &Path) -> Result<Vec<PathBuf>, ShellError> {
   let quint_bin = args.quint_bin;
   let spec_path = args.spec_path;
   let main_module = args.main_module;
@@ -113,7 +111,6 @@ pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, Sh
   let max_samples = args.max_samples;
   let max_steps = args.max_steps;
   let n_traces = args.n_traces;
-  let out_dir = args.out_dir;
   check_quint_version(quint_bin)?;
   std::fs::create_dir_all(out_dir).map_err(|e| ShellError(format!("cannot create {}: {e}", out_dir.display())))?;
   let out_pattern = out_dir.join("trace_{seq}.itf.json");
