@@ -52,6 +52,9 @@ final class ReplayOptions {
 /// The future completes only if the core exits with code 0 and reports a pass of at
 /// least one trace. It fails with a [ReplayFailedException] if the core found a
 /// problem, and with a [ReplayNotRunException] if there is no result.
+///
+/// Call this only from a test, `setUp`, or `setUpAll`. When the test ends before the
+/// replay, for example at its time limit, the replay stops.
 Future<ReplayReport> replayFiles(
   Iterable<String> traces, {
   required DriverCommand driver,

@@ -5,6 +5,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:test_api/scaffolding.dart';
+
 import 'report.dart';
 
 /// The environment variable that names the `quint-connector` program.
@@ -57,13 +59,33 @@ bool _isProgram(File file) {
 }
 
 /// Runs the core to its end, and reads its report.
+///
+/// If the test ends first, for example at its time limit, this stops the core. The core
+/// then stops Quint and the driver.
 Future<ReplayReport> runCore(String program, List<String> arguments) async {
+  final started = Completer<Process?>();
+  var ended = false;
+  var stopped = false;
+  // Before the start, because this throws if the test has already been closed.
+  addTearDown(() async {
+    if (!ended) {
+      stopped = true;
+      final process = await started.future;
+      if (process != null) {
+        await _stop(process);
+      }
+    }
+  });
   final Process process;
   try {
     process = await Process.start(program, arguments);
   } on ProcessException catch (error) {
+    ended = true;
+    started.complete(null);
     throw ReplayNotRunException('quint-connector does not start: $error');
   }
+  started.complete(process);
+  final watcher = await _stopWithThisProcess(process);
   await process.stdin.close();
   // Both pipes are read at the same time, because a full pipe stops the program.
   final report = process.stdout.expand((chunk) => chunk).toList();
@@ -81,8 +103,35 @@ Future<ReplayReport> runCore(String program, List<String> arguments) async {
   // Before the first wait, because a stream that has ended never completes this future.
   final logEnd = log.asFuture<void>();
   final exitCode = await process.exitCode;
+  ended = true;
+  // SIGKILL, because the watcher must not outlive the core. The system can reuse its ID.
+  watcher?.kill(ProcessSignal.sigkill);
   final output = await report;
   // A process that the driver left running on purpose can hold standard error.
   await logEnd.timeout(const Duration(seconds: 5), onTimeout: log.cancel);
+  if (stopped) {
+    throw ReplayNotRunException('the test ended before the replay, which was stopped.');
+  }
   return readReport(exitCode, output, errors.join('\n'));
 }
+
+/// Stops [core], Quint, and the driver.
+Future<void> _stop(Process core) async {
+  if (Platform.isWindows) {
+    // Windows has no signal that lets the core stop Quint and the driver itself.
+    await Process.run('taskkill', ['/pid', '${core.pid}', '/t', '/f']);
+  } else {
+    core.kill();
+  }
+  await core.exitCode;
+}
+
+/// Stops [core] when this process ends in any way, also by SIGKILL, which `flutter test`
+/// uses. The system then closes the pipe that the watcher reads.
+///
+/// This needs no signal handler, which would change how the code of the user reacts.
+/// Windows has no watcher.
+Future<Process?> _stopWithThisProcess(Process core) async =>
+    Platform.isWindows
+        ? null
+        : await Process.start('/bin/sh', ['-c', r'read -r _; kill "$1"', 'sh', '${core.pid}']);

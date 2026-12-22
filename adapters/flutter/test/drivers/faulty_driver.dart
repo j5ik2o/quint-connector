@@ -46,6 +46,9 @@ class FaultyDriver extends CounterDriver {
       case 'throw-later':
         unawaited(Future.error(StateError('nobody waits for this')));
         await Completer<void>().future;
+      case 'connect-and-hang':
+        await Socket.connect(InternetAddress.loopbackIPv4, int.parse(arguments[1]));
+        await Completer<void>().future;
       case 'hang':
         await Completer<void>().future;
     }

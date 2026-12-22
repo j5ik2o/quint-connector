@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:quint_connector/replay.dart';
@@ -71,6 +72,17 @@ void main() {
       );
       expect((failure.kind, failure.stepIndex), ('DriverError', 1));
     });
+  });
+
+  test('a replay outside a test is an error, because nothing would stop it', () async {
+    // The error is caught in the root zone, because it cannot leave its error zone.
+    final error = await Zone.root.run(
+      () => replayFiles(
+        [trace],
+        driver: DriverCommand.dart(counterDriver),
+      ).then<Object?>((_) => null, onError: (Object error) => error),
+    );
+    expect(error, isStateError);
   });
 
   test('the options reach the core', () async {
