@@ -13,11 +13,17 @@ import 'package:test/test.dart';
 Future<void> expectStopped({
   required int timeLimit,
   required void Function(Process test) stop,
+  List<String> terminal = const [],
 }) async {
   final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(server.close);
   final dart = DriverCommand.dart('test/hanging_replay.dart', ['${server.port}', '$timeLimit']);
-  final test = await Process.start(dart.program, dart.arguments);
+  final command = [
+    if (terminal.isNotEmpty) ...[dart.program, ...terminal],
+    dart.program,
+    ...dart.arguments,
+  ];
+  final test = await Process.start(command.first, command.sublist(1));
   addTearDown(() => test.kill(ProcessSignal.sigkill));
   final output = StringBuffer();
   test.stdout.transform(systemEncoding.decoder).listen(output.write);
@@ -43,9 +49,21 @@ void main() {
     await expectStopped(timeLimit: 12, stop: (_) {});
   });
 
-  for (final signal in [ProcessSignal.sigint, ProcessSignal.sigterm, ProcessSignal.sigkill]) {
+  test('Ctrl+C stops the driver', () async {
+    await expectStopped(
+      timeLimit: 600,
+      stop: (terminal) => terminal.stdin.writeln(),
+      terminal: ['test/ctrl_c.dart'],
+    );
+  }, skip: Platform.isWindows ? null : 'SIGINT stands for Ctrl+C');
+
+  // Windows has no signals. There, each of them ends the process at once.
+  for (final signal in [
+    if (!Platform.isWindows) ...[ProcessSignal.sigint, ProcessSignal.sigterm],
+    ProcessSignal.sigkill,
+  ]) {
     test('the end of the test process by $signal stops the driver', () async {
       await expectStopped(timeLimit: 600, stop: (test) => test.kill(signal));
-    }, skip: Platform.isWindows ? 'nothing watches the test process on Windows' : null);
+    });
   }
 }
