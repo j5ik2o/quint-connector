@@ -12,7 +12,7 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 name = "counter-example"
 version = "0.1.0"
 dependencies = [
- "num-bigint",
+ "num-bigint 0.4.8",
  "quint-connector-core",
  "serde_json",
 ]
@@ -34,6 +34,16 @@ name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
+dependencies = [
+ "num-integer",
+ "num-traits",
+]
+
+[[package]]
+name = "num-bigint"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93e7820bc0a80a0238e650327316f929ba18d5be054b647490a3a6a339f3e7c0"
 dependencies = [
  "num-integer",
  "num-traits",
@@ -79,7 +89,7 @@ name = "quint-connector-core"
 version = "0.1.0"
 dependencies = [
  "counter-example",
- "num-bigint",
+ "num-bigint 0.5.1",
  "serde_json",
 ]
 
