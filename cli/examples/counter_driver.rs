@@ -2,6 +2,20 @@
 //!
 //! `--broken` is the negative control of `spec/conformance/README.md`.
 
+#![deny(
+  missing_docs,
+  clippy::missing_safety_doc,
+  clippy::missing_errors_doc,
+  clippy::missing_panics_doc,
+  clippy::doc_markdown,
+  clippy::empty_docs,
+  clippy::doc_lazy_continuation,
+  clippy::suspicious_doc_comments,
+  clippy::needless_doctest_main
+)]
+#![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
+#![cfg_attr(not(test), deny(clippy::expect_used))]
+
 mod serve;
 
 use counter_example::CounterDriver;

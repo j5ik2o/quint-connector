@@ -2,6 +2,20 @@
 //! fail-closed replay. These tests use no I/O beyond reading the
 //! committed conformance trace (via `include_str!`).
 
+#![deny(
+  missing_docs,
+  clippy::missing_safety_doc,
+  clippy::missing_errors_doc,
+  clippy::missing_panics_doc,
+  clippy::doc_markdown,
+  clippy::empty_docs,
+  clippy::doc_lazy_continuation,
+  clippy::suspicious_doc_comments,
+  clippy::needless_doctest_main
+)]
+#![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
+#![cfg_attr(not(test), deny(clippy::expect_used))]
+
 use counter_example::CounterDriver;
 use num_bigint::BigInt;
 use quint_connector_core::domain::itf::{decode_value, encode_value, parse_trace, ItfError, ItfTrace, TraceError};
@@ -247,8 +261,8 @@ struct StartDriver {
 impl StartDriver {
   fn picked(picks: &BTreeMap<String, QuintValue>, name: &str) -> Result<BigInt, String> {
     let pick = picks.get(name).ok_or_else(|| format!("no {name:?} nondet pick"))?;
-    let value = pick.as_option().map_err(|e| e.to_string())?.ok_or_else(|| format!("{name:?} is None"))?;
-    value.as_int().cloned().map_err(|e| e.to_string())
+    let value = pick.as_option()?.ok_or_else(|| format!("{name:?} is None"))?;
+    value.as_int().cloned()
   }
 
   fn set_count(&mut self, count: BigInt) {
@@ -265,7 +279,7 @@ impl Driver for StartDriver {
   }
 
   fn step(&mut self, step: &Step) -> Result<(), String> {
-    let count = self.state.0["count"].as_int().map_err(|e| e.to_string())?.clone();
+    let count = self.state.0["count"].as_int()?.clone();
     self.set_count(count + Self::picked(&step.picks, "amount")?);
     Ok(())
   }

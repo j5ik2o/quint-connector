@@ -2,6 +2,7 @@
 name = "quint-connector-cli"
 version = "0.1.0"
 edition = "2021"
+rust-version.workspace = true
 license = "Apache-2.0 OR MIT"
 description = "quint-connector command line: replay Quint traces against a driver in any language"
 repository = "https://github.com/j5ik2o/quint-connector"
@@ -18,3 +19,6 @@ serde_json = "1"
 [dev-dependencies]
 counter-example = { path = "../examples/counter" }
 num-bigint = "0.5"
+
+[lints]
+workspace = true

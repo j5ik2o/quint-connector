@@ -9,6 +9,10 @@ use serde_json::{Map, Number, Value as Json};
 use std::fmt;
 
 /// Parse one JSON document. Fails for a repeated key.
+///
+/// # Errors
+///
+/// Returns a message when the text is not valid JSON or repeats a key.
 pub fn parse_json(text: &str) -> Result<Json, String> {
   serde_json::from_str::<Strict>(text).map(|strict| strict.0).map_err(|e| e.to_string())
 }

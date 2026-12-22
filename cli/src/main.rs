@@ -9,6 +9,20 @@
 //! - `replay-file`: replay committed `.itf.json` files. Quint is never
 //!   invoked; this is the deterministic regression mode.
 
+#![deny(
+  missing_docs,
+  clippy::missing_safety_doc,
+  clippy::missing_errors_doc,
+  clippy::missing_panics_doc,
+  clippy::doc_markdown,
+  clippy::empty_docs,
+  clippy::doc_lazy_continuation,
+  clippy::suspicious_doc_comments,
+  clippy::needless_doctest_main
+)]
+#![cfg_attr(not(test), deny(clippy::redundant_clone, clippy::unwrap_used))]
+#![cfg_attr(not(test), deny(clippy::expect_used))]
+
 mod args;
 mod report;
 
@@ -18,6 +32,8 @@ use quint_connector_core::shell::quint::{generate_traces, GenerateTracesArgs, PI
 use quint_connector_core::shell::sidecar::{kill_drivers_on_signal, replay_traces, RunFailure, SidecarOptions};
 use quint_connector_core::shell::{find_trace_files, read_traces, ReadTracesError};
 use quint_connector_core::{ItfTrace, ReplayOutcome};
+use std::fmt::Display;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -155,16 +171,24 @@ fn replay_file_command(args: &Args) -> Result<Passed, Failure> {
   replay(read_traces(&files), &options, seed)
 }
 
+/// Write one line of the report. A report that cannot be written must not
+/// look like a pass, so this panics, as `println!` does.
+fn print_line(line: impl Display) {
+  if let Err(e) = writeln!(std::io::stdout().lock(), "{line}") {
+    panic!("failed printing to stdout: {e}");
+  }
+}
+
 fn print_passed(passed: &Passed, as_json: bool) {
   let seed = passed.seed.as_deref();
   if as_json {
-    println!("{}", report::pass(&passed.outcomes, seed));
+    print_line(report::pass(&passed.outcomes, seed));
     return;
   }
   for outcome in &passed.outcomes {
-    println!("trace {}: pass ({} steps checked)", outcome.trace_index, outcome.steps_checked);
+    print_line(format_args!("trace {}: pass ({} steps checked)", outcome.trace_index, outcome.steps_checked));
   }
-  println!("pass: {} trace(s) replayed{}", passed.outcomes.len(), seed_suffix(seed));
+  print_line(format_args!("pass: {} trace(s) replayed{}", passed.outcomes.len(), seed_suffix(seed)));
 }
 
 fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool) {
@@ -173,7 +197,7 @@ fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool)
     eprintln!("quint-connector: the driver also failed to shut down: {cleanup}");
   }
   if as_json {
-    println!("{}", report::fail(&failure.error, seed));
+    print_line(report::fail(&failure.error, seed));
   }
 }
 
