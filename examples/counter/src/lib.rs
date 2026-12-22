@@ -21,7 +21,7 @@
 use num_bigint::BigInt;
 use quint_connector_core::domain::replay::{Config, Driver, State, Step};
 use quint_connector_core::domain::value::QuintValue;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The implementation under test: a plain counter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -104,7 +104,8 @@ impl CounterDriver {
 impl Driver for CounterDriver {
   type State = CounterState;
 
-  fn init(&mut self) -> Result<(), String> {
+  // `spec/counter.qnt` picks nothing in `init`: the counter starts at 0.
+  fn init(&mut self, _picks: &BTreeMap<String, QuintValue>) -> Result<(), String> {
     self.counter.count = BigInt::from(0);
     Ok(())
   }

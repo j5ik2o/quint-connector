@@ -44,10 +44,18 @@ the initial state.
    success.
 2. **Empty check.** If the trace has zero states, the replay FAILS
    with `EmptyTrace`. A trace that checks nothing is not a pass.
-3. **Initial state.** The driver is initialised from `s[0]`'s action
-   (`init`). The implementation state after initialisation is
-   compared with `s[0]`'s specification state, restricted to the
-   comparison scope. A mismatch is a divergence at step index 0.
+3. **Initial state.** The action of `s[0]` must be `init`; anything
+   else FAILS with `UnreadableStep` at step 0.
+   a. Initialise the driver with the nondet picks from
+      `s[0].mbt::nondetPicks`, in the same form as the picks of a step
+      (see `spec/itf.md` §2). A specification that chooses values with
+      `nondet` in `init` is replayed with those values. The driver
+      receives the picks only, never the specification state.
+   b. If the driver reports an error, for example because a pick it
+      needs is absent, FAIL with `DriverError` at step 0.
+   c. Compare the implementation state after initialisation with
+      `s[0]`'s specification state, restricted to the comparison
+      scope. A mismatch is a divergence at step index 0.
 4. **Steps.** For each `i` from 1 to `n-1`, in order, never skipping:
    a. Read the action from `s[i].mbt::actionTaken` and the nondet
       picks from `s[i].mbt::nondetPicks` (see `spec/itf.md` §2).

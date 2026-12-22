@@ -4,12 +4,12 @@
 
 use counter_example::CounterDriver;
 use num_bigint::BigInt;
-use quint_connector_core::domain::itf::{decode_value, parse_trace};
-use quint_connector_core::domain::replay::{replay_trace, Config, ReplayError};
+use quint_connector_core::domain::itf::{decode_value, parse_trace, ItfTrace};
+use quint_connector_core::domain::replay::{replay_trace, Config, Driver, ReplayError, State, Step};
 use quint_connector_core::domain::seed::resolve_seed;
 use quint_connector_core::domain::value::QuintValue;
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
 
 fn counter_config() -> Config {
@@ -154,7 +154,7 @@ fn unknown_action_fails_closed() {
 
 #[test]
 fn empty_trace_fails_closed() {
-  let trace = quint_connector_core::domain::itf::ItfTrace { source: None, states: vec![] };
+  let trace = ItfTrace { source: None, states: vec![] };
   let mut driver = CounterDriver::new();
   assert!(matches!(replay_trace(&trace, &mut driver, &counter_config(), 0), Err(ReplayError::EmptyTrace)));
 }
@@ -167,4 +167,102 @@ fn known_actions_must_include_init_and_both_counter_actions() {
     ["init", "Increment", "Decrement"].iter().map(|s| s.to_string()).collect::<BTreeSet<_>>()
   );
   assert_eq!(config.compare_fields, vec!["count".to_string()]);
+}
+
+/// A state record compared as is, so that a test controls which
+/// fields each side has.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct RecordState(BTreeMap<String, QuintValue>);
+
+impl State<StartDriver> for RecordState {
+  fn from_driver(driver: &StartDriver) -> Result<Self, String> {
+    Ok(driver.state.clone())
+  }
+
+  fn from_spec(value: &QuintValue) -> Result<Self, String> {
+    match value {
+      | QuintValue::Record(fields) => Ok(RecordState(fields.clone())),
+      | other => Err(format!("not a record: {other}")),
+    }
+  }
+
+  fn field(&self, name: &str) -> Option<QuintValue> {
+    self.0.get(name).cloned()
+  }
+}
+
+/// A counter whose start value is chosen by `nondet start` in `init`.
+#[derive(Default)]
+struct StartDriver {
+  state: RecordState,
+}
+
+impl StartDriver {
+  fn picked(picks: &BTreeMap<String, QuintValue>, name: &str) -> Result<BigInt, String> {
+    let pick = picks.get(name).ok_or_else(|| format!("no {name:?} nondet pick"))?;
+    let value = pick.as_option().map_err(|e| e.to_string())?.ok_or_else(|| format!("{name:?} is None"))?;
+    value.as_int().cloned().map_err(|e| e.to_string())
+  }
+
+  fn set_count(&mut self, count: BigInt) {
+    self.state.0.insert("count".to_string(), QuintValue::Int(count));
+  }
+}
+
+impl Driver for StartDriver {
+  type State = RecordState;
+
+  fn init(&mut self, picks: &BTreeMap<String, QuintValue>) -> Result<(), String> {
+    self.set_count(Self::picked(picks, "start")?);
+    Ok(())
+  }
+
+  fn step(&mut self, step: &Step) -> Result<(), String> {
+    let count = self.state.0["count"].as_int().map_err(|e| e.to_string())?.clone();
+    self.set_count(count + Self::picked(&step.picks, "amount")?);
+    Ok(())
+  }
+}
+
+fn start_config(compare_fields: &[&str]) -> Config {
+  Config {
+    compare_fields: compare_fields.iter().map(|s| s.to_string()).collect(),
+    known_actions: ["init", "Add"].iter().map(|s| s.to_string()).collect(),
+  }
+}
+
+/// The trace shape Quint 0.35.0 emits for
+/// `action init = { nondet start = Set(3, 4, 5).oneOf()  count' = start }` and
+/// `action Add = { nondet amount = Set(1, 2).oneOf()  count' = count + amount }`:
+/// every state lists every binding, and the unused ones are `None`.
+fn start_trace(start: i64) -> ItfTrace {
+  let none = json!({"tag": "None", "value": {"#tup": []}});
+  let some = |n: i64| json!({"tag": "Some", "value": {"#bigint": n.to_string()}});
+  let document = json!({
+    "#meta": {"format": "ITF", "status": "ok"},
+    "states": [
+      {
+        "count": {"#bigint": start.to_string()},
+        "mbt::actionTaken": "init",
+        "mbt::nondetPicks": {"amount": none, "start": some(start)}
+      },
+      {
+        "count": {"#bigint": (start + 1).to_string()},
+        "mbt::actionTaken": "Add",
+        "mbt::nondetPicks": {"amount": some(1), "start": none}
+      }
+    ]
+  });
+  parse_trace(&document.to_string()).unwrap()
+}
+
+#[test]
+fn init_receives_the_nondet_picks_of_state_0() {
+  // Two start values, so a driver with a fixed start cannot pass.
+  for start in [3, 5] {
+    let mut driver = StartDriver::default();
+    let outcome = replay_trace(&start_trace(start), &mut driver, &start_config(&["count"]), 0)
+      .unwrap_or_else(|e| panic!("start {start} should pass, got: {e}"));
+    assert_eq!(outcome.steps_checked, 1);
+  }
 }

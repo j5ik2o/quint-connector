@@ -152,7 +152,9 @@ pub trait Driver: Sized {
   type State: State<Self>;
 
   /// Initialise the implementation (the trace's initial state).
-  fn init(&mut self) -> Result<(), String>;
+  /// `picks` are the nondet picks of state 0, in the same shape as
+  /// [`Step::picks`]: a binding `init` did not use is `None`.
+  fn init(&mut self, picks: &BTreeMap<String, QuintValue>) -> Result<(), String>;
   /// Execute one step: the action named in `step.action`, with the
   /// nondet picks in `step.picks`.
   fn step(&mut self, step: &Step) -> Result<(), String>;
@@ -240,7 +242,7 @@ where
       reason: format!("initial state action must be \"init\", got {:?}", initial.action),
     });
   }
-  driver.init().map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
+  driver.init(&initial.picks).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
   let actual =
     D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
   let expected = D::State::from_spec(&QuintValue::Record(initial.state.clone()))

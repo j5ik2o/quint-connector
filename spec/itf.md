@@ -34,14 +34,18 @@ as state.
 | Variable | Meaning |
 | -------- | ------- |
 | `mbt::actionTaken` | A JSON string naming the first named action the step executed. State 0 (the initial state) has `"init"`. |
-| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `step` action to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. |
+| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `init` and `step` actions to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. |
 
 Rules:
 
 - The action to dispatch for a step is `mbt::actionTaken` of the state
   *after* the step, i.e. the action that produced that state. State 0
   is the initial state; its action is `init` and it is not dispatched
-  as a step.
+  as a step. Its picks initialise the driver instead
+  (see `spec/replay-protocol.md` §3).
+- Every state lists the bindings of both `init` and `step`. State 0
+  has `Some` for the bindings `init` used and `None` for the bindings
+  of `step`; in later states the bindings of `init` are `None`.
 - If `mbt::actionTaken` is missing, empty, or not a string, the step is
   unreadable: fail, do not guess an action.
 - If `mbt::actionTaken` names an action the driver does not know, the
