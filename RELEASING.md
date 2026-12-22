@@ -83,7 +83,8 @@ Only the owner can do these steps. None of them has been done.
 5. **NuGet.** Create an account at <https://www.nuget.org> with two-factor
    authentication. Under "Trusted Publishing", add a policy: repository owner
    `j5ik2o`, repository `quint-connector`, workflow file `release.yml`,
-   environment `release`. No API key is stored. A new policy can be active for
+   environment `release`. Its scope must allow new packages, because the names do
+   not exist yet. No API key is stored. A new policy can be active for
    only 7 days until its first use. The page shows that, and can restart it.
 6. **Optional: signatures of the operating systems.** The programs have no
    Apple notarization and no Authenticode signature. Build tools do not mark the
@@ -122,7 +123,8 @@ Only the owner can do these steps. None of them has been done.
 8. In a new project, run the quick start with the published packages.
 
 A push, a merge, or a tag never publishes. The workflow has no such trigger, and
-its first job stops if the environment is missing or has no reviewer. That check
+its first job stops if the environment is missing, has no reviewer, has no
+branch policy, or lets administrators bypass the rules. That check
 matters: GitHub creates a missing environment without any protection as soon as
 a job names it.
 
@@ -145,7 +147,9 @@ A mistake after the release needs a new version.
 ## Try it without publishing
 
 CI does this for every pull request that touches the packages, in the workflow
-[Packages](.github/workflows/packages.yml). It uses a signing key that exists
+[Packages](.github/workflows/packages.yml). Other pull requests skip it to save
+time, so do not make its checks required while it has a path filter. GitHub
+would wait for them forever. It uses a signing key that exists
 only during the run. These are the same steps by hand:
 
 ```
