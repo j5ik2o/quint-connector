@@ -24,7 +24,9 @@ use std::{
 /// Returns a message when the seed with the highest priority is invalid.
 pub fn seed_of_new_run(explicit: Option<&str>) -> Result<String, String> {
   let generated = format!("0x{:x}", nanos_since_epoch());
-  resolve_seed(explicit, std::env::var("QUINT_SEED").ok().as_deref(), &generated)
+  // A character that is not Unicode becomes one that is not in any seed.
+  let from_environment = std::env::var_os("QUINT_SEED").map(|seed| seed.to_string_lossy().into_owned());
+  resolve_seed(explicit, from_environment.as_deref(), &generated)
 }
 
 /// Generate traces with Quint and read them. The files are removed, because

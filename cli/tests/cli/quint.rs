@@ -126,3 +126,18 @@ fn a_damaged_file_of_quint_is_reported_with_the_seed() {
     assert!(output.stderr.contains(text), "{:?} lacks {text:?}", output.stderr);
   }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_seed_in_the_environment_that_is_not_unicode_is_an_error() {
+  use std::os::unix::ffi::OsStrExt;
+
+  let scratch = Scratch::new();
+  let mut core = core();
+  core.env("QUINT_SEED", std::ffi::OsStr::from_bytes(b"0x51\xff"));
+  let quint = example("fake_quint").display().to_string();
+  let args = ["run", "--quint", &quint, "--spec", "s.qnt", "--main", "leave-child", "--n-traces", "1"];
+  let output = start_with(core, &scratch, &[&args[..], &["--driver-cmd", "d"]].concat()).finish();
+  assert_eq!(output.code, Some(2), "{}", output.stderr);
+  assert!(output.stderr.contains("invalid seed: seed \"0x51\u{fffd}\""), "{}", output.stderr);
+}
