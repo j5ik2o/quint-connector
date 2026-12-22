@@ -36,7 +36,8 @@ function(quint_connector_add_test)
     message(FATAL_ERROR "quint_connector_add_test needs a NAME")
   endif()
 
-  string(MAKE_C_IDENTIFIER "${name}" file)
+  # A test name can have characters that a file name cannot.
+  string(SHA256 file "${name}")
   set(script "${CMAKE_CURRENT_BINARY_DIR}/quint_connector_tests/$<CONFIG>/${file}.cmake")
   file(GENERATE OUTPUT "${script}" CONTENT
 "cmake_minimum_required(VERSION 3.21)

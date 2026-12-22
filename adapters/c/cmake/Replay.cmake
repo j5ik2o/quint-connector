@@ -7,10 +7,14 @@ cmake_policy(VERSION 3.21...3.31)
 function(_quint_connector_find result)
   set(how_to_fix "Install it with
   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
-and put it on PATH, or set the environment variable QUINT_CONNECTOR_CLI to its path.")
+and put it on PATH, or set the environment variable QUINT_CONNECTOR_CLI to its absolute path.")
   set(setting "$ENV{QUINT_CONNECTOR_CLI}")
   if(NOT setting STREQUAL "")
-    get_filename_component(program "${setting}" ABSOLUTE)
+    # CTest runs the test in a build directory, where a relative path means something else.
+    if(NOT IS_ABSOLUTE "${setting}")
+      message(FATAL_ERROR "QUINT_CONNECTOR_CLI must be an absolute path, not ${setting}")
+    endif()
+    file(TO_CMAKE_PATH "${setting}" program)
     if(NOT EXISTS "${program}" OR IS_DIRECTORY "${program}")
       message(FATAL_ERROR "QUINT_CONNECTOR_CLI names ${program}, which is not a program. ${how_to_fix}")
     endif()
@@ -84,6 +88,10 @@ function(quint_connector_replay)
 
   set(driver_command "")
   foreach(argument IN LISTS arg_DRIVER)
+    # The first one is the program. A name without a separator is on PATH.
+    if(driver_command STREQUAL "" AND argument MATCHES "[/\\]")
+      get_filename_component(argument "${argument}" ABSOLUTE BASE_DIR "${QUINT_CONNECTOR_BASE_DIR}")
+    endif()
     _quint_connector_quote(quoted "${argument}")
     string(APPEND driver_command "${quoted} ")
   endforeach()

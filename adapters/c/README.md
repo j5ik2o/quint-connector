@@ -182,8 +182,9 @@ the run:
 
 `quint_connector_add_test` adds a test to CTest. The test starts the
 `quint-connector` program, which starts the driver. It looks for the program in
-the environment variable `QUINT_CONNECTOR_CLI`, and then on `PATH`. A variable
-that names no program fails the test. The search does not continue.
+the environment variable `QUINT_CONNECTOR_CLI`, which must be an absolute path,
+and then on `PATH`. A variable that names no program fails the test. The search
+does not continue.
 
 | Argument | Meaning |
 | -------- | ------- |
@@ -196,7 +197,8 @@ that names no program fails the test. The search does not continue.
 | `INIT_TIMEOUT_MS <n>`, `STEP_TIMEOUT_MS <n>` | Limits for the driver. The defaults are 30000 and 10000. |
 | `RESTART_PER_TRACE` | Starts a new driver process for each trace. |
 
-A relative path starts at the current source directory. The test passes only if
+A relative path starts at the current source directory. A `DRIVER` without a path
+separator is a target or a program on `PATH`. The test passes only if
 the program reports a pass with at least one trace and exits with code 0. A
 missing program or trace fails the test.
 
@@ -221,7 +223,7 @@ cargo build --package quint-connector-cli
 cd adapters/c
 cmake -S . -B build
 cmake --build build
-QUINT_CONNECTOR_CLI=../../target/debug/quint-connector ctest --test-dir build --output-on-failure
+QUINT_CONNECTOR_CLI="$PWD/../../target/debug/quint-connector" ctest --test-dir build --output-on-failure
 ```
 
 The tests replay both suites of the

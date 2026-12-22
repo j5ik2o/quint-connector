@@ -22,7 +22,7 @@ ctest --test-dir build --output-on-failure
 
 With Visual Studio, add `--config Debug` to the second command and `-C Debug`
 to the third. If `quint-connector` is not on `PATH`, set the environment
-variable `QUINT_CONNECTOR_CLI` to the path of the program.
+variable `QUINT_CONNECTOR_CLI` to the absolute path of the program.
 
 | File | Content |
 | ---- | ------- |

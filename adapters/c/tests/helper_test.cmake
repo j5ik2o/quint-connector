@@ -34,7 +34,8 @@ set(call "DRIVER d TRACES t")
 check(pass pass pass "${FAKE_CORE}" "${call}")
 check(steps pass pass "${FAKE_CORE}" "${call} STEPS_CHECKED 1")
 check(other_steps "the replay checked 1" pass "${FAKE_CORE}" "${call} STEPS_CHECKED 2")
-check(fail "driver error: broken" fail "${FAKE_CORE}" "${call}")
+# The fake core also prints the reason, so look for it in the error of the script.
+check(fail "(message): driver error: broken" fail "${FAKE_CORE}" "${call}")
 check(expected_failure pass fail "${FAKE_CORE}" "${call} FAILS_WITH [==[driver error: broken]==]")
 check(other_failure "expected the failure" fail "${FAKE_CORE}" "${call} FAILS_WITH [==[driver error]==]")
 check(pass_instead_of_failure "expected the failure" pass "${FAKE_CORE}" "${call} FAILS_WITH x")
@@ -62,6 +63,8 @@ check(run_arguments
   "[run][--spec][${WORK}/s.qnt][--main][m][--max-samples][1][--max-steps][2][--n-traces][3][--quint][q][--json]"
   stopped "${FAKE_CORE}" "DRIVER d SPEC s.qnt MAIN m MAX_SAMPLES 1 MAX_STEPS 2 N_TRACES 3 QUINT q")
 
+check(relative_driver "[--driver-cmd][\"${WORK}/bin/d\" \"./x\" ]" stopped "${FAKE_CORE}" "DRIVER bin/d ./x TRACES t")
+
 # The variable decides before PATH, and a wrong one does not fall back to PATH.
 get_filename_component(suffix "${FAKE_CORE}" LAST_EXT)
 if(NOT suffix STREQUAL ".exe")
@@ -71,6 +74,7 @@ file(MAKE_DIRECTORY "${WORK}/bin")
 file(COPY_FILE "${FAKE_CORE}" "${WORK}/bin/quint-connector${suffix}")
 set(ENV{PATH} "${WORK}/bin")
 check(on_path pass pass "" "${call}")
+check(relative_variable "must be an absolute path" pass "bin/quint-connector${suffix}" "${call}")
 check(wrong_variable "which is not a program" pass "${WORK}/missing" "${call}")
 set(ENV{PATH} "${WORK}")
 check(nowhere "cargo install" pass "" "${call}")
