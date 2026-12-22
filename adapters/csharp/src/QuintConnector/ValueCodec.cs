@@ -8,6 +8,9 @@ namespace QuintConnector;
 /// <summary>Reads and writes values in the encoding of <c>spec/itf.md</c> §3.</summary>
 internal static class ValueCodec
 {
+    /// <summary>The limit of <c>spec/itf.md</c> §3.10 for the nested arrays and objects of one message.</summary>
+    public const int MaxDepth = 127;
+
     // Utf8JsonWriter replaces an unpaired surrogate without an error, so strings are encoded here first.
     private static readonly UTF8Encoding s_strictUtf8 = new(false, throwOnInvalidBytes: true);
 
@@ -16,6 +19,7 @@ internal static class ValueCodec
         JsonValueKind.True => true,
         JsonValueKind.False => false,
         JsonValueKind.String => ReadString(json, "a string"),
+        JsonValueKind.Array => new QuintList(json.EnumerateArray().Select(Read)),
         JsonValueKind.Object => ReadObject(json),
         _ => throw new QuintValueException($"JSON {json.ValueKind} is not a Quint value"),
     };
@@ -111,6 +115,15 @@ internal static class ValueCodec
             case QuintTuple tuple:
                 WriteTagged(json, "#tup", tuple.Elements, Write);
                 break;
+            case QuintList list:
+                json.WriteStartArray();
+                foreach (var item in list.Elements)
+                {
+                    Write(json, item);
+                }
+
+                json.WriteEndArray();
+                break;
             case QuintSet set:
                 WriteTagged(json, "#set", set.Elements, Write);
                 break;
@@ -118,14 +131,12 @@ internal static class ValueCodec
                 WriteTagged(json, "#map", map.Entries, WriteEntry);
                 break;
             case QuintRecord record:
-                json.WriteStartObject();
-                foreach (var (name, field) in record.Fields)
+                if (record.Fields.ContainsKey("tag"))
                 {
-                    json.WritePropertyName(s_strictUtf8.GetBytes(name));
-                    Write(json, field);
+                    throw new QuintValueException("a record must not have a field with the name 'tag'");
                 }
 
-                json.WriteEndObject();
+                WriteFields(json, record);
                 break;
             case QuintVariant variant:
                 json.WriteStartObject();
@@ -138,6 +149,19 @@ internal static class ValueCodec
             default:
                 throw new QuintValueException($"{value.GetType()} is not a Quint value");
         }
+    }
+
+    /// <summary>Writes a state, or a record. Unlike a record, a state can have a variable with the name <c>tag</c>.</summary>
+    public static void WriteFields(Utf8JsonWriter json, QuintRecord record)
+    {
+        json.WriteStartObject();
+        foreach (var (name, field) in record.Fields)
+        {
+            json.WritePropertyName(s_strictUtf8.GetBytes(name));
+            Write(json, field);
+        }
+
+        json.WriteEndObject();
     }
 
     public static void WriteString(Utf8JsonWriter json, string text) =>

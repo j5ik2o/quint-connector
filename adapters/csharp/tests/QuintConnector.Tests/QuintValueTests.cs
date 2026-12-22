@@ -26,11 +26,24 @@ public class QuintValueTests
     }
 
     [Theory]
-    [InlineData("tag")]
     [InlineData("#set")]
     [InlineData("twice")]
     public void Record_rejects_a_field_that_the_encoding_cannot_hold(string name) =>
         Assert.Throws<QuintValueException>(() => new QuintRecord(("twice", true), (name, true)));
+
+    [Fact]
+    public void List_and_tuple_with_equal_elements_differ()
+    {
+        var list = new QuintList(["a", "b"]);
+        QuintValue tuple = new QuintTuple("a", "b");
+        Assert.Equal(new QuintList(["a", "b"]), list);
+        Assert.NotEqual(new QuintList(["b", "a"]), list);
+        Assert.False(tuple.Equals(list));
+        Assert.Equal(2, new QuintSet([list, tuple]).AsSet().Count);
+        Assert.Equal(["a", "b"], list.AsList());
+        Assert.Throws<QuintValueException>(() => list.AsTuple());
+        Assert.Throws<QuintValueException>(() => tuple.AsList());
+    }
 
     [Fact]
     public void Collections_of_a_value_cannot_be_changed()
@@ -40,6 +53,7 @@ public class QuintValueTests
         Assert.Throws<NotSupportedException>(() => ((IDictionary<QuintValue, QuintValue>)new QuintMap([(one, one)]).AsMap()).Clear());
         Assert.Throws<NotSupportedException>(() => ((IDictionary<string, QuintValue>)new QuintRecord(("a", one)).AsRecord()).Clear());
         Assert.Throws<NotSupportedException>(() => ((IList<QuintValue>)new QuintTuple(one).AsTuple())[0] = 2);
+        Assert.Throws<NotSupportedException>(() => ((IList<QuintValue>)new QuintList([one]).AsList())[0] = 2);
     }
 
     [Fact]

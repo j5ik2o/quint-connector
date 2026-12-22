@@ -3,8 +3,8 @@
   "quint_version": "0.35.0",
   "spec": "spec/conformance/values/values.qnt",
   "main": "values",
-  "seed": "0x51b3",
-  "command": "quint run --backend rust --mbt --seed 0x51b3 --max-samples 3 --max-steps 25 --n-traces 3 --main values spec/conformance/values/values.qnt --out-itf spec/conformance/values/values_{seq}.itf.json",
+  "seed": "0x51ad",
+  "command": "quint run --backend rust --mbt --seed 0x51ad --max-samples 3 --max-steps 25 --n-traces 3 --main values spec/conformance/values/values.qnt --out-itf spec/conformance/values/values_{seq}.itf.json",
   "compare_fields": [
     "number",
     "flag",
@@ -13,7 +13,8 @@
     "members",
     "labels",
     "profile",
-    "shape"
+    "shape",
+    "rows"
   ],
   "known_actions": [
     "SetNumber",
@@ -23,7 +24,8 @@
     "AddMembers",
     "MergeLabels",
     "InvertProfile",
-    "RotateShape"
+    "RotateShape",
+    "AppendRows"
   ],
   "broken_definition": "init ignores its nondet pick: number always starts at 0. Everything else is correct.",
   "traces": [
@@ -41,7 +43,7 @@
         "action": "init",
         "field": "number",
         "expected": {
-          "#bigint": "-9223372036854775809"
+          "#bigint": "18446744073709551617"
         },
         "actual": {
           "#bigint": "0"
@@ -83,7 +85,7 @@
         "action": "init",
         "field": "number",
         "expected": {
-          "#bigint": "18446744073709551617"
+          "#bigint": "-9223372036854775809"
         },
         "actual": {
           "#bigint": "0"

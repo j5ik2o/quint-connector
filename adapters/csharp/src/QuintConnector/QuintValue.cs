@@ -59,6 +59,9 @@ public abstract record QuintValue
     /// <summary>The elements of the tuple, in order.</summary>
     public IReadOnlyList<QuintValue> AsTuple() => As<QuintTuple>("a tuple").Elements;
 
+    /// <summary>The elements of the list, in order.</summary>
+    public IReadOnlyList<QuintValue> AsList() => As<QuintList>("a list").Elements;
+
     /// <summary>The elements of the set.</summary>
     public IReadOnlySet<QuintValue> AsSet() => As<QuintSet>("a set").Elements;
 
@@ -131,16 +134,32 @@ public sealed record QuintTuple : QuintValue
     public bool Equals(QuintTuple? other) => other is not null && Elements.SequenceEqual(other.Elements);
 
     /// <inheritdoc/>
-    public override int GetHashCode()
-    {
-        var hash = new HashCode();
-        foreach (var element in Elements)
-        {
-            hash.Add(element);
-        }
+    public override int GetHashCode() => Ordered.Hash(Elements);
+}
 
-        return hash.ToHashCode();
+/// <summary>
+/// A list. The order and the number of its elements are part of the value. It never equals a tuple with the same
+/// elements.
+/// </summary>
+public sealed record QuintList : QuintValue
+{
+    /// <summary>Creates a list from its elements, in order.</summary>
+    public QuintList(IEnumerable<QuintValue> elements)
+    {
+        ArgumentNullException.ThrowIfNull(elements);
+        Elements = Array.AsReadOnly(elements.Select(NotNull.Checked).ToArray());
     }
+
+    /// <summary>The elements, in order.</summary>
+    public IReadOnlyList<QuintValue> Elements { get; }
+
+    private protected override string TypeName => "a list";
+
+    /// <inheritdoc/>
+    public bool Equals(QuintList? other) => other is not null && Elements.SequenceEqual(other.Elements);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => Ordered.Hash(Elements);
 }
 
 /// <summary>A set. The order of its elements is not significant.</summary>
@@ -218,8 +237,9 @@ public sealed record QuintMap : QuintValue
 public sealed record QuintRecord : QuintValue
 {
     /// <summary>
-    /// Creates a record. A repeated name is an error. So is <c>tag</c> or a name that starts with <c>#</c>,
-    /// because the encoding cannot represent such a field.
+    /// Creates a record. A repeated name is an error. So is a name that starts with <c>#</c>, because the encoding
+    /// cannot represent such a field. A state can have a variable with the name <c>tag</c>, but a record inside a
+    /// state cannot have such a field, and the library reports it when it writes the state.
     /// </summary>
     public QuintRecord(params (string Name, QuintValue Value)[] fields)
     {
@@ -228,7 +248,7 @@ public sealed record QuintRecord : QuintValue
         foreach (var (name, value) in fields)
         {
             ArgumentNullException.ThrowIfNull(name);
-            if (name == "tag" || name.StartsWith('#'))
+            if (name.StartsWith('#'))
             {
                 throw new QuintValueException($"a record must not have a field with the name '{name}'");
             }
@@ -289,6 +309,20 @@ file static class NotNull
 {
     public static QuintValue Checked(QuintValue value) =>
         value ?? throw new QuintValueException("null is not a Quint value");
+}
+
+file static class Ordered
+{
+    public static int Hash(IEnumerable<QuintValue> elements)
+    {
+        var hash = new HashCode();
+        foreach (var element in elements)
+        {
+            hash.Add(element);
+        }
+
+        return hash.ToHashCode();
+    }
 }
 
 file static class Unordered

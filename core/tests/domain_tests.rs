@@ -19,6 +19,7 @@
 use counter_example::CounterDriver;
 use num_bigint::BigInt;
 use quint_connector_core::domain::itf::{decode_value, encode_value, parse_trace, ItfError, ItfTrace, TraceError};
+use quint_connector_core::domain::json::parse_json;
 use quint_connector_core::domain::replay::{replay_trace, Config, Driver, ReplayError, State, Step};
 use quint_connector_core::domain::seed::resolve_seed;
 use quint_connector_core::domain::value::QuintValue;
@@ -76,10 +77,117 @@ fn duplicate_set_elements_and_map_keys_are_rejected() {
   assert!(decode_value(&json!({"#map": [[{"#bigint": "1"}, "a"], [{"#bigint": "1"}, "b"]]})).is_err());
 }
 
+fn int(n: i64) -> QuintValue {
+  QuintValue::Int(BigInt::from(n))
+}
+
 #[test]
-fn null_and_bare_arrays_are_rejected() {
-  assert!(decode_value(&json!(null)).is_err());
-  assert!(decode_value(&json!([1, 2])).is_err());
+fn lists_keep_their_order_and_length() {
+  let list = decode_value(&json!([[], [{"#bigint": "2"}, {"#bigint": "1"}, {"#bigint": "1"}]])).unwrap();
+  assert_eq!(list, QuintValue::List(vec![QuintValue::List(vec![]), QuintValue::List(vec![int(2), int(1), int(1)])]));
+  assert_eq!(list.to_string(), "[[], [2, 1, 1]]");
+  assert_ne!(decode_value(&json!(["a", "b"])), decode_value(&json!(["b", "a"])));
+  assert_ne!(decode_value(&json!(["a"])), decode_value(&json!(["a", "a"])));
+}
+
+#[test]
+fn a_list_and_a_tuple_with_equal_elements_differ() {
+  let (list, tuple) = (json!([true]), json!({"#tup": [true]}));
+  assert_ne!(decode_value(&list), decode_value(&tuple));
+  assert_ne!(decode_value(&json!([])), decode_value(&json!({"#tup": []})));
+  let QuintValue::Set(both) = decode_value(&json!({"#set": [list, tuple]})).unwrap() else { panic!("not a set") };
+  assert_eq!(both.len(), 2);
+}
+
+#[test]
+fn json_that_is_not_a_value_is_rejected() {
+  for json in [
+    json!(null),
+    json!([null]),
+    json!([1, 2]),
+    json!({"#set": [[], []]}),
+    json!({"#map": [[]]}),
+    json!({"#map": [["k", "v", "w"]]}),
+    json!({"#map": [{"#tup": ["k", "v"]}]}),
+    json!({"#tup": "a"}),
+    json!({"#bigint": "1", "x": true}),
+    json!({"#tup": [], "#set": []}),
+    json!({"a": true, "#x": true}),
+    json!({"#meta": {}}),
+    json!({"#unserializable": "x"}),
+    json!({"tag": "A"}),
+    json!({"tag": "A", "other": true}),
+    json!({"tag": "A", "value": true, "other": true}),
+  ] {
+    assert!(decode_value(&json).is_err(), "{json}");
+  }
+}
+
+#[test]
+fn an_integer_has_one_spelling() {
+  for text in ["", "-", "-0", "+2", "02", "-02", "00", "0_2", " 2", "2.0", "0x2", "\u{661}"] {
+    assert!(decode_value(&json!({"#bigint": text})).is_err(), "{text:?}");
+  }
+  for text in ["0", "7", "-7", "10", "-100"] {
+    assert_eq!(decode_value(&json!({"#bigint": text})).unwrap().to_string(), text);
+  }
+}
+
+/// A trace with one state.
+fn trace_text(variables: &str, picks: &str) -> String {
+  format!(r##"{{"states": [{{{variables}, "mbt::actionTaken": "init", "mbt::nondetPicks": {picks}}}]}}"##)
+}
+
+#[test]
+fn half_of_a_surrogate_pair_is_rejected() {
+  for text in [r"\ud800", r"\udc00", r"\ud800x", r"\udc00\ud800"] {
+    assert!(parse_trace(&trace_text(&format!(r#""x": "{text}""#), "{}")).is_err(), "{text}");
+  }
+  let trace = parse_trace(&trace_text(r#""x": "\ud83d\ude00""#, "{}")).unwrap();
+  assert_eq!(trace.states[0].state["x"], QuintValue::Str("\u{1f600}".to_string()));
+}
+
+#[test]
+fn a_document_has_at_most_127_nested_arrays_and_objects() {
+  let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+  assert!(parse_json(&nested(127)).is_ok());
+  assert!(parse_json(&nested(128)).is_err());
+  let mixed = |arrays: usize| format!(r#"{{"a": {}}}"#, nested(arrays));
+  assert!(parse_json(&mixed(126)).is_ok());
+  assert!(parse_json(&mixed(127)).is_err());
+}
+
+#[test]
+fn a_variable_can_be_named_tag_but_not_start_with_a_hash() {
+  let trace = parse_trace(&trace_text(r#""tag": true, "value": false"#, "{}")).unwrap();
+  assert_eq!(trace.states[0].state["tag"], QuintValue::Bool(true));
+  assert!(parse_trace(&trace_text(r##""#x": true"##, "{}")).is_err());
+  assert!(parse_trace(&trace_text(r#""x": true"#, r##"{"#p": {"tag": "Some", "value": true}}"##)).is_err());
+}
+
+#[test]
+fn other_mbt_keys_are_not_part_of_the_state() {
+  let trace = parse_trace(&trace_text(r#""x": true, "mbt::other": 1"#, "{}")).unwrap();
+  assert_eq!(trace.states[0].state.keys().collect::<Vec<_>>(), ["x"]);
+}
+
+#[test]
+fn a_pick_is_some_or_none() {
+  for pick in [
+    "true",
+    "[]",
+    r##"{"#tup": []}"##,
+    r#"{"tag": "None", "value": true}"#,
+    r#"{"tag": "None", "value": []}"#,
+    r#"{"tag": "Other", "value": true}"#,
+  ] {
+    let error = parse_trace(&trace_text(r#""x": true"#, &format!(r#"{{"p": {pick}}}"#))).unwrap_err();
+    assert!(matches!(error, TraceError::State { step_index: 0, .. }), "{pick}: {error}");
+  }
+  let picks = r##"{"p": {"tag": "None", "value": {"#tup": []}}, "q": {"tag": "Some", "value": []}}"##;
+  let trace = parse_trace(&trace_text(r#""x": true"#, picks)).unwrap();
+  assert_eq!(trace.states[0].picks["p"], QuintValue::none());
+  assert_eq!(trace.states[0].picks["q"], QuintValue::some(QuintValue::List(vec![])));
 }
 
 #[test]
@@ -124,6 +232,12 @@ fn encoding_is_the_inverse_of_decoding() {
     json!(true),
     json!("a \"text\""),
     json!({"#tup": []}),
+    json!([]),
+    json!([[], ["a", "a"], [{"#tup": [[], {"#bigint": "1"}]}]]),
+    json!({"#set": [[], [{"#bigint": "2"}, {"#bigint": "2"}]]}),
+    json!({"#map": [[[], []], [["k"], ["v"]]]}),
+    json!({"xs": [true, false]}),
+    json!({"tag": "Bag", "value": []}),
     json!({"#set": [{"#bigint": "1"}, {"#bigint": "2"}]}),
     json!({"#map": [[{"#tup": [{"#bigint": "1"}]}, {"a": false, "b": "x"}]]}),
     json!({"tag": "Some", "value": {"tag": "None", "value": {"#tup": []}}}),
@@ -138,6 +252,16 @@ fn trace_without_mbt_metadata_is_unreadable() {
   // replayed in run mode.
   let text = r##"{"#meta": {"format": "ITF", "status": "ok"}, "states": [{"count": {"#bigint": "0"}}]}"##;
   assert!(parse_trace(text).is_err());
+}
+
+#[test]
+fn trace_with_other_metadata_is_unreadable() {
+  let with_meta = |meta: &str| parse_trace(&format!(r##"{{"#meta": {meta}, "states": []}}"##));
+  assert!(with_meta(r#"{"format": "ITF", "status": "ok"}"#).is_ok());
+  assert!(with_meta(r#"{"format": "ITF"}"#).is_ok());
+  for meta in [r#"{"format": "other"}"#, r#"{"status": null}"#, r#"{"status": "violation"}"#, r#""ITF""#, "null"] {
+    assert!(with_meta(meta).is_err(), "{meta}");
+  }
 }
 
 #[test]

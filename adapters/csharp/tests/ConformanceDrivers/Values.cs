@@ -18,6 +18,7 @@ public sealed class Values(BigInteger firstNumber)
 {
     private readonly HashSet<BigInteger> _members = [];
     private readonly Dictionary<BigInteger, string> _labels = [];
+    private readonly List<IReadOnlyList<BigInteger>> _rows = [];
 
     public BigInteger Number { get; set; } = firstNumber;
 
@@ -35,6 +36,8 @@ public sealed class Values(BigInteger firstNumber)
 
     public Shape Shape { get; private set; } = new Shape.Empty();
 
+    public IReadOnlyList<IReadOnlyList<BigInteger>> Rows => _rows;
+
     public void SwapPair(BigInteger number, string name) => Pair = (name, number);
 
     public void AddMembers(IEnumerable<BigInteger> members) => _members.UnionWith(members);
@@ -51,4 +54,6 @@ public sealed class Values(BigInteger firstNumber)
 
     public void RotateShape(Shape shape) =>
         Shape = shape is Shape.Rect rect ? new Shape.Rect(rect.Height, rect.Width) : shape;
+
+    public void AppendRows(IEnumerable<IReadOnlyList<BigInteger>> rows) => _rows.AddRange(rows);
 }

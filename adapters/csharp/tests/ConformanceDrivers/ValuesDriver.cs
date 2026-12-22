@@ -1,3 +1,4 @@
+using System.Numerics;
 using QuintConnector;
 
 namespace ConformanceDrivers;
@@ -5,9 +6,10 @@ namespace ConformanceDrivers;
 public sealed class ValuesDriver(Values values) : IDriver
 {
     public static readonly DriverConfig Config = new(
-        ["number", "flag", "text", "pair", "members", "labels", "profile", "shape"],
+        ["number", "flag", "text", "pair", "members", "labels", "profile", "shape", "rows"],
         [
             "SetNumber", "SetFlag", "SetText", "SwapPair", "AddMembers", "MergeLabels", "InvertProfile", "RotateShape",
+            "AppendRows",
         ]);
 
     public void Step(string action, Picks picks)
@@ -41,6 +43,10 @@ public sealed class ValuesDriver(Values values) : IDriver
             case "RotateShape":
                 values.RotateShape(ReadShape(picks["newShape"].AsVariant()));
                 break;
+            case "AppendRows":
+                values.AppendRows(picks["newRows"].AsList()
+                    .Select(row => row.AsList().Select(item => item.AsInteger()).ToArray()));
+                break;
             default:
                 throw new ArgumentException($"no handler for the action '{action}'");
         }
@@ -54,7 +60,10 @@ public sealed class ValuesDriver(Values values) : IDriver
         ("members", new QuintSet(values.Members.Select(member => (QuintValue)member))),
         ("labels", new QuintMap(values.Labels.Select(label => ((QuintValue)label.Key, (QuintValue)label.Value)))),
         ("profile", new QuintRecord(("name", values.Profile.Name), ("active", values.Profile.Active))),
-        ("shape", WriteShape(values.Shape)));
+        ("shape", WriteShape(values.Shape)),
+        ("rows", new QuintList(values.Rows.Select(WriteRow))));
+
+    private static QuintList WriteRow(IReadOnlyList<BigInteger> row) => new(row.Select(item => (QuintValue)item));
 
     private static Shape ReadShape(QuintVariant shape)
     {

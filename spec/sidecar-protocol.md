@@ -45,9 +45,11 @@ sends it the specification state.
   an adapter library should redirect the standard output of the
   implementation under test to stderr.
 
-Message keys are exact. A reply with a missing key, an unknown key, a
-repeated key, or a value of the wrong type is malformed. `protocol_version`,
-`trace_index`, and `step_index` are JSON integers. They are not Quint values.
+Message keys are exact. A message with a missing key, an unknown key, a
+repeated key, or a value of the wrong type is malformed. So is a message with
+more nested arrays and objects than `spec/itf.md` §3.10 allows.
+`protocol_version`, `trace_index`, and `step_index` are JSON integers, without
+a fraction or an exponent. They are not Quint values.
 
 ## 3. Requests and replies
 
@@ -62,6 +64,11 @@ The driver sends this reply when an operation fails, including when the
 driver code throws an exception, and when it does not understand a
 request. The run then fails.
 
+It also sends an error reply to a request out of order: a second `hello`,
+`init` before a successful `hello`, `step` before a successful `init`, or a
+`trace_index` or `step_index` that does not follow the previous one. After an
+error reply, the trace has ended, and only `init` or `shutdown` can succeed.
+
 ### 3.1 `hello`
 
 `hello` is the first request, once for each process.
@@ -75,11 +82,14 @@ request. The run then fails.
   one version it speaks, and the driver answers with the one it speaks. If
   they differ, the run fails. There is no fallback to another version. The
   core checks this key before the other keys, so a later version can change
-  them.
+  them. For the same reason, a driver ignores the other keys of a `hello` that
+  names another version, and answers with its own version.
 - `compare_fields`: the comparison scope (`spec/replay-protocol.md` §5).
   It must not be empty.
 - `known_actions`: the actions that `step` accepts. It must not be empty.
   `init` is implied. Listing it is accepted and has no effect on state 0.
+- A name that occurs twice in one of the two lists makes the reply malformed.
+  It is probably a typing error for a name that is then missing.
 
 ### 3.2 `init`
 
@@ -104,7 +114,8 @@ The core sends `step` for each later state, in order.
 ```
 
 The driver executes the action and replies with the state after it. The
-core has already checked that `action` is in `known_actions`.
+core has already checked that `action` is in `known_actions`. A driver that
+still gets an action that it does not know replies with an error.
 
 ### 3.4 `shutdown`
 
@@ -117,12 +128,16 @@ release its resources.
 {"ok": true}
 ```
 
+A driver accepts `shutdown` at any time, also after a `hello` that failed. If
+it cannot release its resources, it sends an error reply and exits with a
+non-zero code.
+
 The driver releases its resources, replies, and exits with code 0. The
 core then reads stdout to its end. Any further output fails the run, and so
 does another exit code. The core reports a pass only after this check.
 
 If stdin ends without `shutdown`, the core has stopped. The driver must
-exit with a non-zero code.
+exit with a non-zero code. It does not answer a last line without `\n`.
 
 ## 4. Values
 
@@ -130,10 +145,12 @@ exit with a non-zero code.
   `spec/itf.md` §3, in both directions. Integers are always
   `{"#bigint": "<decimal>"}`, however small. `null` and JSON numbers are
   not values.
+- A name in `picks` or `state` can be `tag`. It cannot start with `#`.
 - To encode an integer, write an optional `-` and decimal digits, with no
-  leading zeros. Write each element of a set and each key of a map once.
+  leading zeros, and write zero as `0`. Write each element of a set and each key of a map once.
 - `picks` holds the nondet picks of the state, as they are in the trace. A
-  binding that the action did not use is `None`. The driver must reply
+  binding that the action did not use is `None`, and every other one is
+  `Some`. Any other value is an error. The driver must reply
   with an error if a pick that it needs is absent or `None`.
 - `picks` is always present, and it is `{}` when the specification has no
   `nondet` bindings. If a trace state has no `mbt::nondetPicks`, the core
@@ -316,6 +333,8 @@ If the driver had replied `{"ok": true, "state": {}}`, the report would be:
 ```
 
 ### 8.3 Driver error
+
+This driver uses another counter, which must not be negative.
 
 ```json
 {"op": "step", "trace_index": 0, "step_index": 1, "action": "Decrement", "picks": {"amount": {"tag": "Some", "value": {"#bigint": "2"}}}}

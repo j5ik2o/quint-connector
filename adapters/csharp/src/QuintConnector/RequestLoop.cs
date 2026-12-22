@@ -138,11 +138,6 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
 
     private byte[] Shutdown()
     {
-        if (_coreVersion is null)
-        {
-            throw new InvalidOperationException("shutdown came before hello");
-        }
-
         EndTrace();
         return Encode(json => json.WriteBoolean("ok", true));
     }
@@ -174,7 +169,7 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
         {
             json.WriteBoolean("ok", true);
             json.WritePropertyName("state");
-            ValueCodec.Write(json, state);
+            ValueCodec.WriteFields(json, state);
         });
     }
 
@@ -193,7 +188,7 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
     private static byte[] Encode(Action<Utf8JsonWriter> writeMembers)
     {
         var line = new ArrayBufferWriter<byte>();
-        using (var json = new Utf8JsonWriter(line))
+        using (var json = new Utf8JsonWriter(line, new JsonWriterOptions { MaxDepth = ValueCodec.MaxDepth }))
         {
             json.WriteStartObject();
             writeMembers(json);

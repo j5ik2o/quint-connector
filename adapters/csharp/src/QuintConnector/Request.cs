@@ -5,8 +5,7 @@ namespace QuintConnector;
 /// <summary>A request of the core (<c>spec/sidecar-protocol.md</c> §3).</summary>
 internal abstract record Request
 {
-    // Deep enough for real states, and far from the end of the stack.
-    private static readonly JsonDocumentOptions s_options = new() { MaxDepth = 256 };
+    private static readonly JsonDocumentOptions s_options = new() { MaxDepth = ValueCodec.MaxDepth };
 
     public sealed record Hello(long ProtocolVersion) : Request;
 
