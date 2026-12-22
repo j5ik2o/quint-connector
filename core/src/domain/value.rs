@@ -54,6 +54,10 @@ impl QuintValue {
   /// If this value is `Some(v)`, return `Some(v)`. If it is `None`,
   /// return `Some(None-marker)` as `Ok(None)`. Otherwise it is not
   /// an `Option` at all: return `Err`.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not an `Option`.
   pub fn as_option(&self) -> Result<Option<QuintValue>, String> {
     match self {
       | QuintValue::Variant { tag, value } if tag == "Some" => Ok(Some((**value).clone())),
@@ -66,6 +70,10 @@ impl QuintValue {
   }
 
   /// If this value is an integer, return it.
+  ///
+  /// # Errors
+  ///
+  /// Returns a message when this value is not an integer.
   pub fn as_int(&self) -> Result<&BigInt, String> {
     match self {
       | QuintValue::Int(n) => Ok(n),

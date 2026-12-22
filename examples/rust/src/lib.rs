@@ -100,6 +100,11 @@ impl Inventory {
   }
 
   /// Set units aside under an identifier that the caller chooses.
+  ///
+  /// # Errors
+  ///
+  /// Refuses an identifier that was already used, and a quantity that is not
+  /// available.
   pub fn reserve(&mut self, id: &str, product: &str, quantity: NonZeroU32) -> Result<(), Rejection> {
     let Entry::Vacant(slot) = self.reservations.entry(id.to_string()) else {
       return Err(Rejection::DuplicateReservation);
@@ -111,6 +116,10 @@ impl Inventory {
   }
 
   /// Give the units of an open reservation back.
+  ///
+  /// # Errors
+  ///
+  /// Refuses an unknown reservation, and one that is not open.
   pub fn cancel(&mut self, id: &str) -> Result<(), Rejection> {
     let (reservation, stock) = self.open_reservation(id)?;
     reservation.status = ReservationStatus::Cancelled;
@@ -119,6 +128,10 @@ impl Inventory {
   }
 
   /// Send the units of an open reservation to the customer.
+  ///
+  /// # Errors
+  ///
+  /// Refuses an unknown reservation, and one that is not open.
   pub fn ship(&mut self, id: &str) -> Result<(), Rejection> {
     let (reservation, stock) = self.open_reservation(id)?;
     reservation.status = ReservationStatus::Shipped;

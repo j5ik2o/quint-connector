@@ -29,6 +29,11 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
 }
 
 /// Run `quint --version` and return the version string.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when Quint cannot be run, fails, or prints
+/// nothing.
 pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
   let output = Command::new(quint_bin)
     .arg("--version")
@@ -49,6 +54,11 @@ pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
 }
 
 /// Check that the Quint on `PATH` is exactly the pinned version.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when the version cannot be read or is not the
+/// pinned one.
 pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
   let version = quint_version(quint_bin)?;
   if version != PINNED_QUINT_VERSION {
@@ -89,6 +99,12 @@ pub struct GenerateTracesArgs<'a> {
 /// `trace_{seq}.itf.json` when `--out-itf` ends in `{seq}`; this
 /// function passes exactly that pattern and collects the files it
 /// finds afterwards, sorted by name.
+///
+/// # Errors
+///
+/// Returns a [`ShellError`] when the Quint version is not the pinned one,
+/// when the directory cannot be created or read, when Quint fails, or when
+/// the number of traces is not `n_traces`.
 pub fn generate_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<PathBuf>, ShellError> {
   let quint_bin = args.quint_bin;
   let spec_path = args.spec_path;

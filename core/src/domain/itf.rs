@@ -31,6 +31,11 @@ fn err<T>(msg: impl Into<String>) -> Result<T, ItfError> {
 
 /// Decode one JSON value into a canonical Quint value, following
 /// `spec/itf.md` §3.
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when the JSON value, or a value inside it, does
+/// not match a decoding rule.
 pub fn decode_value(json: &Json) -> Result<QuintValue, ItfError> {
   match json {
     | Json::Bool(b) => Ok(QuintValue::Bool(*b)),
@@ -169,6 +174,11 @@ pub struct ItfTrace {
 /// Fail-closed: a document that is not valid JSON, has a non-`"ok"`
 /// status, has zero states, or has a state without `mbt::actionTaken`
 /// is unreadable.
+///
+/// # Errors
+///
+/// Returns an [`ItfError`] when the document is unreadable, or when a value
+/// in it does not decode.
 pub fn parse_trace(text: &str) -> Result<ItfTrace, ItfError> {
   let json: Json = serde_json::from_str(text).map_err(|e| ItfError(format!("trace is not valid JSON: {e}")))?;
   let Json::Object(top) = &json else {
