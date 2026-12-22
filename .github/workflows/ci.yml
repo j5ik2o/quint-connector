@@ -173,7 +173,10 @@ jobs:
       - run: dotnet test --no-restore
       - name: Test the sample
         working-directory: examples/csharp
-        run: dotnet test
+        shell: bash
+        run: |
+          dotnet restore --locked-mode
+          dotnet test --no-restore
       - name: Check the format of the sample
         if: runner.os == 'Linux'
         working-directory: examples/csharp
