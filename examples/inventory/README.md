@@ -11,6 +11,7 @@ language has its own sample that uses them:
 | -------- | ------ |
 | Rust | [`examples/rust`](../rust/README.md) |
 | Java | [`examples/java`](../java/README.md) |
+| C | [`examples/c`](../c/README.md) |
 
 ## The idea
 
