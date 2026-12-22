@@ -1,0 +1,100 @@
+{
+    "counter_0": {
+        "final_count": 5,
+        "n_states": 11,
+        "steps": [
+            {
+                "action": "init",
+                "amount": null,
+                "count": 0,
+                "index": 0
+            },
+            {
+                "action": "Decrement",
+                "amount": 2,
+                "count": -2,
+                "index": 1
+            },
+            {
+                "action": "Decrement",
+                "amount": 1,
+                "count": -3,
+                "index": 2
+            },
+            {
+                "action": "Increment",
+                "amount": 3,
+                "count": 0,
+                "index": 3
+            },
+            {
+                "action": "Increment",
+                "amount": 1,
+                "count": 1,
+                "index": 4
+            },
+            {
+                "action": "Increment",
+                "amount": 1,
+                "count": 2,
+                "index": 5
+            },
+            {
+                "action": "Decrement",
+                "amount": 2,
+                "count": 0,
+                "index": 6
+            },
+            {
+                "action": "Increment",
+                "amount": 3,
+                "count": 3,
+                "index": 7
+            },
+            {
+                "action": "Decrement",
+                "amount": 2,
+                "count": 1,
+                "index": 8
+            },
+            {
+                "action": "Increment",
+                "amount": 1,
+                "count": 2,
+                "index": 9
+            },
+            {
+                "action": "Increment",
+                "amount": 3,
+                "count": 5,
+                "index": 10
+            }
+        ]
+    },
+    "expected_replay_result": {
+        "all_traces_with_broken_counter": "fail, first divergence at the step where the broken implementation first disagrees",
+        "all_traces_with_correct_counter": "pass",
+        "counter_0": "pass"
+    },
+    "generation": {
+        "command": "quint run --mbt --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10 --main counter spec/counter.qnt",
+        "max_samples": 10,
+        "max_steps": 10,
+        "n_traces": 10,
+        "seed": "0x51ab"
+    },
+    "quint_version": "0.35.0",
+    "spec": "spec/counter.qnt",
+    "traces": [
+        "counter_0.itf.json",
+        "counter_1.itf.json",
+        "counter_2.itf.json",
+        "counter_3.itf.json",
+        "counter_4.itf.json",
+        "counter_5.itf.json",
+        "counter_6.itf.json",
+        "counter_7.itf.json",
+        "counter_8.itf.json",
+        "counter_9.itf.json"
+    ]
+}

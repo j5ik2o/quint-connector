@@ -1,0 +1,131 @@
+//! Quint CLI invocation (Imperative Shell, thin).
+//!
+//! The shell shells out to the Quint CLI; it never embeds Quint.
+//! The pinned Quint version is checked before generation so a replay
+//! can never silently run under another Quint.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// The pinned Quint version (see `QUINT_VERSION` at the repository
+/// root). Generation refuses to run under any other version.
+pub const PINNED_QUINT_VERSION: &str = "0.35.0";
+
+/// A shell error: something outside the pure core failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShellError(pub String);
+
+impl fmt::Display for ShellError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for ShellError {}
+
+fn err<T>(msg: impl Into<String>) -> Result<T, ShellError> {
+    Err(ShellError(msg.into()))
+}
+
+/// Run `quint --version` and return the version string.
+pub fn quint_version(quint_bin: &str) -> Result<String, ShellError> {
+    let output = Command::new(quint_bin)
+        .arg("--version")
+        .output()
+        .map_err(|e| ShellError(format!("cannot run {quint_bin} --version: {e}")))?;
+    if !output.status.success() {
+        return err(format!(
+            "{quint_bin} --version failed with status {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if version.is_empty() {
+        return err(format!("{quint_bin} --version printed nothing"));
+    }
+    Ok(version)
+}
+
+/// Check that the Quint on `PATH` is exactly the pinned version.
+pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
+    let version = quint_version(quint_bin)?;
+    if version != PINNED_QUINT_VERSION {
+        return err(format!(
+            "Quint version mismatch: pinned version is {PINNED_QUINT_VERSION}, but {quint_bin} reports {version}. Refusing to generate traces under another Quint."
+        ));
+    }
+    Ok(version)
+}
+
+/// Generate ITF traces with `quint run --mbt` into `out_dir`.
+/// Returns the generated trace files, in order.
+///
+/// The shell creates `out_dir` if needed. Quint writes files named
+/// `trace_{seq}.itf.json` when `--out-itf` ends in `{seq}`; this
+/// function passes exactly that pattern and collects the files it
+/// finds afterwards, sorted by name.
+pub fn generate_traces(
+    quint_bin: &str,
+    spec_path: &Path,
+    main_module: &str,
+    seed: &str,
+    max_samples: u32,
+    max_steps: u32,
+    n_traces: u32,
+    out_dir: &Path,
+) -> Result<Vec<PathBuf>, ShellError> {
+    check_quint_version(quint_bin)?;
+    std::fs::create_dir_all(out_dir)
+        .map_err(|e| ShellError(format!("cannot create {}: {e}", out_dir.display())))?;
+    let out_pattern = out_dir.join("trace_{seq}.itf.json");
+    let output = Command::new(quint_bin)
+        .arg("run")
+        .arg("--mbt")
+        .arg("--seed")
+        .arg(seed)
+        .arg("--max-samples")
+        .arg(max_samples.to_string())
+        .arg("--max-steps")
+        .arg(max_steps.to_string())
+        .arg("--n-traces")
+        .arg(n_traces.to_string())
+        .arg("--main")
+        .arg(main_module)
+        .arg(spec_path)
+        .arg("--out-itf")
+        .arg(&out_pattern)
+        .output()
+        .map_err(|e| ShellError(format!("cannot run {quint_bin}: {e}")))?;
+    if !output.status.success() {
+        return err(format!(
+            "quint run --mbt failed with status {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    let mut traces = Vec::new();
+    let entries = std::fs::read_dir(out_dir)
+        .map_err(|e| ShellError(format!("cannot read {}: {e}", out_dir.display())))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| ShellError(format!("cannot read trace dir: {e}")))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("trace_") && name.ends_with(".itf.json") {
+            traces.push(entry.path());
+        }
+    }
+    traces.sort();
+    if traces.is_empty() {
+        return err(
+            "quint run --mbt succeeded but produced no trace files; the spec may be unsatisfiable or the main module wrong",
+        );
+    }
+    if traces.len() as u32 != n_traces {
+        return err(format!(
+            "quint run --mbt produced {} trace files, expected {n_traces}",
+            traces.len()
+        ));
+    }
+    Ok(traces)
+}

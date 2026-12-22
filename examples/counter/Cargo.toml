@@ -1,0 +1,15 @@
+[package]
+name = "counter-example"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Counter Driver + State example for quint-connector (in-process mode)"
+
+[lib]
+name = "counter_example"
+path = "src/lib.rs"
+
+[dependencies]
+quint-connector-core = { path = "../../core" }
+num-bigint = "0.4"
+serde_json = "1"

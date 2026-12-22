@@ -1,0 +1,19 @@
+[package]
+name = "quint-connector-core"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Multilingual MBT replay core: replay Quint ITF traces against an implementation"
+
+[lib]
+name = "quint_connector_core"
+path = "src/lib.rs"
+
+[dependencies]
+serde_json = "1"
+num-bigint = "0.4"
+
+# The core's own tests use the counter example driver. This is a
+# dev-dependency only: the core library never depends on any example.
+[dev-dependencies]
+counter-example = { path = "../examples/counter" }

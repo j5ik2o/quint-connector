@@ -1,0 +1,175 @@
+# ITF value decoding rules
+
+This document is the single, language-neutral definition of how
+quint-connector reads Quint values from ITF (Informal Trace Format) JSON.
+Every language adapter must follow these rules exactly. The conformance
+test set in `spec/conformance/` is the executable check: the same spec,
+the same ITF trace, and the same expected result must hold in every
+language.
+
+Source of the format: Apalache ADR-015
+(https://apalache-mc.org/docs/adr/015adr-trace.html).
+Observed with Quint 0.35.0 (see `QUINT_VERSION` at the repository root).
+
+## 1. Trace file shape
+
+An `.itf.json` file is a JSON object with these fields:
+
+| Field | Meaning |
+| ----- | ------- |
+| `#meta` | Trace metadata. `format` is `"ITF"`. `source` names the `.qnt` file the trace came from. `status` is `"ok"` for a usable trace. Any other status is unreadable: fail, do not replay. |
+| `vars` | List of variable names in the trace. Informational only. It may contain duplicates (Quint 0.35.0 repeats the `mbt::` variables). Do NOT use it to decide which variables exist; read the states. |
+| `states` | Array of states, in order. State 0 is the initial state. A trace with zero states is unreadable: fail, do not report success. |
+
+Each state is a JSON object. Keys are variable names. The key `#meta`
+holds the state metadata (`index`); it is not a Quint variable and is
+never compared. The keys `mbt::actionTaken` and `mbt::nondetPicks` are
+Quint's MBT metadata, not specification state, and are never compared
+as state.
+
+## 2. The `mbt::` metadata
+
+`quint run --mbt` adds two variables to every state:
+
+| Variable | Meaning |
+| -------- | ------- |
+| `mbt::actionTaken` | A JSON string naming the first named action the step executed. State 0 (the initial state) has `"init"`. |
+| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `step` action to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. |
+
+Rules:
+
+- The action to dispatch for a step is `mbt::actionTaken` of the state
+  *after* the step, i.e. the action that produced that state. State 0
+  is the initial state; its action is `init` and it is not dispatched
+  as a step.
+- If `mbt::actionTaken` is missing, empty, or not a string, the step is
+  unreadable: fail, do not guess an action.
+- If `mbt::actionTaken` names an action the driver does not know, the
+  step is an unknown action: fail, do not skip it.
+- `quint test` traces do NOT carry `mbt::` variables. They are not
+  usable for `run`-mode replay. A trace without `mbt::actionTaken`
+  is unreadable for this purpose: fail.
+
+## 3. Quint value decoding
+
+Every Quint value in a state is a JSON value. Decoding is total and
+fail-closed: a JSON value that does not match any rule below is a
+decoding error, and the trace is unreadable. Never coerce, truncate,
+or silently drop a value.
+
+Decoding is defined recursively. `decode(v)` maps a JSON value `v` to a
+canonical Quint value.
+
+### 3.1 Integers — `#bigint`
+
+Quint integers are arbitrary-precision. A JSON number is NEVER an
+integer in ITF.
+
+- `{"#bigint": "0"}` decodes to the integer 0.
+- `{"#bigint": "-2"}` decodes to the integer -2.
+- `{"#bigint": "123456789012345678901234567890"}` decodes to that
+  exact integer. No 64-bit (or any fixed-width) truncation is allowed.
+- A JSON number such as `3` where an integer is expected is a decoding
+  error. This is deliberate: JSON numbers lose precision across
+  languages, and ITF requires the `#bigint` tagged object so the
+  contract behaves identically in every language.
+- A `#bigint` string that is not a valid decimal integer is a decoding
+  error.
+
+### 3.2 Booleans
+
+- JSON `true` decodes to the boolean `true`.
+- JSON `false` decodes to the boolean `false`.
+
+### 3.3 Strings
+
+- A JSON string decodes to the Quint string with the same contents.
+
+### 3.4 Tuples — `#tup`
+
+- `{"#tup": [v1, v2]}` decodes to the tuple `(decode(v1), decode(v2))`.
+- `{"#tup": []}` decodes to the empty tuple. (It also appears as the
+  payload of a `None` sum-type value; see §3.6.)
+- The elements are decoded in order. The length is part of the value.
+
+### 3.5 Sets and maps — `#set` and `#map`
+
+- `{"#set": [v1, v2]}` decodes to the set `{decode(v1), decode(v2)}`.
+  Order in the JSON array is NOT significant. Duplicate elements after
+  decoding are a decoding error (a set cannot contain a value twice).
+- `{"#map": [[k1, v1], [k2, v2]]}` decodes to the map
+  `{decode(k1) -> decode(v1), decode(k2) -> decode(v2)}`. Keys are
+  decoded Quint values, not strings. Duplicate keys after decoding
+  are a decoding error.
+- The empty set is `{"#set": []}`. The empty map is `{"#map": []}`.
+
+### 3.6 Sum types — `tag` / `value` records
+
+A Quint sum type is serialised as a JSON object with exactly the keys
+`tag` and `value`:
+
+- `{"tag": "Some", "value": {"#bigint": "3"}}` decodes to
+  `Some(3)`.
+- `{"tag": "None", "value": {"#tup": []}}` decodes to `None`.
+- In general, `{"tag": T, "value": v}` decodes to the variant `T`
+  carrying `decode(v)`.
+- `tag` must be a string. Any other shape is a decoding error.
+- The well-known `Option` type is a sum type:
+  `type Option[a] = Some(a) | None`. `Some` carries a value, `None`
+  carries the empty tuple. Do not special-case `Option` in the
+  decoder beyond this rule; it is an ordinary sum type.
+
+### 3.7 Records
+
+- A JSON object with no `#`-prefixed key and no `tag` key decodes to
+  a record. Each key is a field name; each value is decoded
+  recursively. Example: `{"count": {"#bigint": "3"}}` decodes to the
+  record `{count: 3}` — in practice, a whole state decodes to a
+  record of its variables.
+- A record with a field literally named `tag` is ambiguous with a sum
+  type and is a decoding error unless it also has exactly the keys
+  `tag` and `value` (in which case §3.6 applies).
+
+### 3.8 What is NOT a value
+
+- JSON `null` is not a Quint value. It is a decoding error wherever
+  it appears.
+- A JSON object with an unknown `#`-prefixed key (anything other than
+  `#bigint`, `#tup`, `#set`, `#map`, `#meta`) is a decoding error.
+
+## 4. State decoding and comparison scope
+
+- A state decodes to a record of Quint values, after removing the
+  `#meta` key and the `mbt::` metadata keys.
+- Comparison is by structural equality of the decoded Quint values,
+  restricted to the comparison scope: the list of field names the
+  specification declares comparable (see `spec/replay-protocol.md`).
+  Fields outside the scope are not compared. The implementation's
+  internal state is never compared.
+- Two values that decode differently are different, even if their
+  JSON spellings look similar (for example, the integer `3` as
+  `#bigint` and the string `"3"` are different values).
+
+## 5. Worked example (Quint 0.35.0, `spec/conformance/counter_0.itf.json`)
+
+State 1 of the conformance trace:
+
+```json
+{
+  "#meta": {"index": 1},
+  "count": {"#bigint": "-2"},
+  "mbt::actionTaken": "Decrement",
+  "mbt::nondetPicks": {
+    "amount": {"tag": "Some", "value": {"#bigint": "2"}}
+  }
+}
+```
+
+Decodes to:
+
+- action: `Decrement`
+- nondet picks: `amount = Some(2)`
+- specification state: `{count: -2}`
+
+State 0 decodes to action `init`, picks `amount = None`, state
+`{count: 0}`.
