@@ -311,3 +311,19 @@ fn a_first_action_that_is_not_init_fails_before_the_driver_starts() {
   assert!(reason.contains(r#"must be "init""#), "{reason}");
   assert_eq!(scratch.starts(), 0);
 }
+
+#[test]
+fn the_report_is_written_when_nobody_reads_stderr() {
+  let scratch = Scratch::new();
+  let trace = scratch.write("t.itf.json", &counter_trace(1).to_string());
+  let (reader, writer) = std::io::pipe().unwrap();
+  drop(reader);
+  let output = std::process::Command::new(env!("CARGO_BIN_EXE_quint-connector"))
+    .args(["replay-file", "--json", "--driver-cmd", "no-such-driver-program", "--trace"])
+    .arg(&trace)
+    .stderr(writer)
+    .output()
+    .unwrap();
+  let report: Json = serde_json::from_slice(&output.stdout).unwrap();
+  assert_eq!((output.status.code(), &report["failure"]["kind"]), (Some(1), &json!("DriverError")));
+}

@@ -4,7 +4,7 @@
 
 use std::{
   collections::BTreeSet,
-  io::{Error, ErrorKind, Result},
+  io::{Error, ErrorKind, Result, Write},
   path::{Path, PathBuf},
   sync::{Mutex, MutexGuard, PoisonError},
   thread::sleep,
@@ -47,7 +47,8 @@ impl Drop for TraceDirectory {
     // The signal handler must not wait until someone reads stderr.
     drop(created);
     if let Err(e) = removed {
-      eprintln!("quint-connector: cannot remove {}: {e}", self.0.display());
+      // `eprintln` would panic if nobody reads stderr.
+      let _ = writeln!(std::io::stderr(), "quint-connector: cannot remove {}: {e}", self.0.display());
     }
   }
 }
