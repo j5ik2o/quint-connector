@@ -80,13 +80,17 @@ class InventoryDriver implements Driver {
     const quantity = () => asNumber(picks.get("quantity"));
     switch (action) {
       case "Receive":
-        return this.#inventory.receive(product(), quantity());
+        this.#inventory.receive(product(), quantity());
+        break;
       case "Reserve":
-        return this.#inventory.reserve(id(), product(), quantity());
+        this.#inventory.reserve(id(), product(), quantity());
+        break;
       case "Cancel":
-        return this.#inventory.cancel(id());
+        this.#inventory.cancel(id());
+        break;
       case "Ship":
-        return this.#inventory.ship(id());
+        this.#inventory.ship(id());
+        break;
       default:
         throw new Error(`no handler for the action ${action}`);
     }

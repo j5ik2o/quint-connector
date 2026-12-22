@@ -16,10 +16,7 @@ export interface Reservation {
 }
 
 export type RejectionReason =
-  | "duplicate reservation"
-  | "insufficient stock"
-  | "unknown reservation"
-  | "reservation closed";
+  "duplicate reservation" | "insufficient stock" | "unknown reservation" | "reservation closed";
 
 /** The inventory refused a request. A refused request changes nothing. */
 export class RequestRejected extends Error {
