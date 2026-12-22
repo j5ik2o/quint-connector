@@ -46,14 +46,17 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
     | Some("parent") => alive::spawn_child(&dir, Stdio::inherit())?,
     | Some("child") => alive::run_as_child(&dir)?,
     | _ => {
+      let main = value("--main");
+      if matches!(main, "hang" | "leave-child") {
+        spawn_orphan()?;
+      }
+      // Only now, so that a test that waits for the lock does not kill the
+      // parent of the orphan while it ends. In a coverage build, that could
+      // leave a half-written profile, which fails the report.
       let _alive = alive::lock(&dir, "alive-quint")?;
-      match value("--main") {
-        | "hang" => {
-          spawn_orphan()?;
-          alive::hang();
-        },
+      match main {
+        | "hang" => alive::hang(),
         | "leave-child" => {
-          spawn_orphan()?;
           std::fs::write(value("--out-itf").replace("{seq}", "0"), TRACE)?;
         },
         | "fail" => {
