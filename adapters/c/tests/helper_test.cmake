@@ -63,6 +63,11 @@ check(run_arguments
   "[run][--spec][${WORK}/s.qnt][--main][m][--max-samples][1][--max-steps][2][--n-traces][3][--quint][q][--json]"
   stopped "${FAKE_CORE}" "DRIVER d SPEC s.qnt MAIN m MAX_SAMPLES 1 MAX_STEPS 2 N_TRACES 3 QUINT q")
 
+# A CMake list joins elements after a "[" without a "]", and splits an element at a ";".
+check(brackets_and_semicolons
+  "[--trace][${WORK}/a[b][--trace][${WORK}/c]==]d;e][--json][--driver-cmd][\"d\" \"x[\" \"y;z\" \"]==]\" ]"
+  stopped "${FAKE_CORE}" "DRIVER d [==[x[]==] [==[y;z]==] \"]==]\" TRACES [==[a[b]==] \"c]==]d;e\"")
+
 check(relative_driver "[--driver-cmd][\"${WORK}/bin/d\" \"./x\" ]" stopped "${FAKE_CORE}" "DRIVER bin/d ./x TRACES t")
 
 # The variable decides before PATH, and a wrong one does not fall back to PATH.

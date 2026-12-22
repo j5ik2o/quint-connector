@@ -53,17 +53,38 @@ Future<void> runDriver({
 }) async {
   final loop = RequestLoop(compareFields: compareFields, knownActions: knownActions, init: init);
   final requests = stdin;
-  final log = stderr;
   final replies = takeStandardOutput();
+  // The implementation gets a sink of its own if the system redirects standard output.
+  final output = identical(replies, stdout) ? stderr : stdout;
   final exitCode = await IOOverrides.runZoned(
     () => runZoned(
-      () => loop.run(requests, replies, log),
-      zoneSpecification: ZoneSpecification(print: (_, _, _, line) => log.writeln(line)),
+      () => loop.run(requests, replies, _log),
+      zoneSpecification: ZoneSpecification(print: (_, _, _, line) => _log(line)),
     ),
-    stdout: () => log,
+    stdout: () => output,
     stdin: () => throw UnsupportedError('standard input belongs to quint-connector'),
   );
-  await log.flush();
+  for (final sink in [output, stderr, stderr.nonBlocking]) {
+    await _flush(sink);
+  }
   // A timer or a port that the implementation left open must not keep the process alive.
   exit(exitCode);
+}
+
+/// Writes a line to standard error.
+void _log(String line) {
+  try {
+    stderr.writeln(line);
+  } on StateError {
+    // The implementation closed this sink, or it is adding a stream to it.
+    stderr.nonBlocking.writeln(line);
+  }
+}
+
+Future<void> _flush(IOSink sink) async {
+  try {
+    await sink.flush();
+  } on StateError {
+    // As in _log. Such a stream can be endless, so nothing waits for it.
+  }
 }

@@ -60,6 +60,8 @@ describe("a real core and a driver that", () => {
   test.each([
     ["write-before", { kind: "DriverError", reason: expect.stringContaining("noise before runDriver") }],
     ["throw", { kind: "DriverError", stepIndex: 1, reason: "a reason" }],
+    // The release of the trace comes after the reply, so it cannot replace the reason with a timeout.
+    ["throw-and-hang-in-dispose", { kind: "DriverError", stepIndex: 1, reason: "a reason" }],
     ["reject-in-background", { kind: "DriverError", stepIndex: 1 }],
     ["never-finish", { kind: "DriverError", stepIndex: 1 }],
     ["exit", { kind: "DriverError", stepIndex: 1, reason: expect.stringContaining("ended its stdout") }],

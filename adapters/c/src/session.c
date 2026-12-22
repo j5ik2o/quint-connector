@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 OR MIT */
 #include "internal.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -244,6 +245,15 @@ static bool answer(session *s, qc_context *context, qc_text line, qc_output *rep
 
 /* --- The loop --------------------------------------------------------------- */
 
+/* A signal handler of the implementation can interrupt a stream. Then the stream can go on. */
+static bool was_interrupted(FILE *stream) {
+  if (!ferror(stream) || errno != EINTR) {
+    return false;
+  }
+  clearerr(stream);
+  return true;
+}
+
 /* Reads a line without its end. A last line without a line feed is not a request. */
 static bool read_line(qc_context *context, FILE *requests, qc_text *line) {
   char *bytes = NULL;
@@ -251,6 +261,9 @@ static bool read_line(qc_context *context, FILE *requests, qc_text *line) {
   size_t capacity = 0;
   for (int c = getc(requests); c != '\n'; c = getc(requests)) {
     if (c == EOF) {
+      if (was_interrupted(requests)) {
+        continue;
+      }
       return false;
     }
     bytes = qc_grow(context, bytes, length, &capacity, 1);
@@ -279,7 +292,11 @@ static bool write_reply(qc_context *context, FILE *replies, qc_output *reply) {
     qc_write(context, reply, "}");
   }
   qc_write(context, reply, "\n");
-  return fwrite(reply->bytes, 1, reply->length, replies) == reply->length && fflush(replies) == 0;
+  size_t written = 0;
+  do {
+    written += fwrite(reply->bytes + written, 1, reply->length - written, replies);
+  } while (written < reply->length && was_interrupted(replies));
+  return written == reply->length && fflush(replies) == 0;
 }
 
 /* Answers the next request. Returns the exit code, or -1 to go on. */

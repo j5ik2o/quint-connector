@@ -157,22 +157,20 @@ because they register a tear-down that stops the replay. Elsewhere they fail wit
 driver.
 
 On Linux and macOS, a small `/bin/sh` process also watches the test process during the
-replay. If the test process ends in any way, the shell stops the program. The package
-installs no signal handler, so your own code reacts to signals as before.
+replay. If the test process ends in any way, the shell stops the program. On Windows, the
+program runs in a job object, and Windows ends the processes in it together with the test
+process. The package installs no signal handler, so your own code reacts to signals as
+before.
 
 | Event | Linux and macOS | Windows |
 | ----- | --------------- | ------- |
 | The test reaches its time limit | The replay stops | The replay stops |
-| Ctrl+C in the terminal | The replay stops | Not tested |
+| Ctrl+C in the terminal | The replay stops | With `flutter test`, the replay stops. `dart test` waits for the current test, at most until its time limit. A second Ctrl+C stops the replay at once. |
 | SIGTERM or SIGINT to `flutter test` | The replay stops | |
 | SIGTERM or SIGINT to `dart test` | `dart test` waits for the current test, at most until its time limit. A second signal stops the replay at once. | |
-| Something kills the test process | The replay stops | The program goes on |
+| Something kills the test process | The replay stops | The replay stops |
 | Something kills only the `flutter` tool | The replay goes on until its test ends, at most until the time limit of the test | Not tested |
 | The terminal closes (SIGHUP to all its processes) | The replay stops | |
-
-A program that goes on stops the driver at `initTimeout` or `stepTimeout`, and it
-ends after the last trace. Quint has no time limit, so it goes on until it has
-generated the traces.
 
 What the driver writes to standard error appears in the output of the test.
 

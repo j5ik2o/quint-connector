@@ -49,6 +49,10 @@ static FILE *open_private(int descriptor, const char *mode) {
 bool qc_claim_streams(FILE **requests, FILE **replies) {
   *requests = open_private(0, "r");
   *replies = open_private(1, "w");
+  /* Without a buffer, the result of fwrite() is exact when a signal interrupts it. Each reply is one call. */
+  if (*replies != NULL && setvbuf(*replies, NULL, _IONBF, 0) != 0) {
+    return false;
+  }
   int nothing = open("/dev/null", O_RDONLY);
   return *requests != NULL && *replies != NULL && nothing >= 0 && dup2(nothing, 0) == 0 && dup2(2, 1) == 1
          && close(nothing) == 0;

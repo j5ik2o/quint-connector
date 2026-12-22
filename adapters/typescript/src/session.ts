@@ -7,6 +7,8 @@ import { snapshotFields } from "./value.ts";
 /** One reply line, without its line end, and the exit code if the process must end after it. */
 export interface Reply {
   readonly line: string;
+  /** The trace has ended. Release it with {@link Session.abandon} after the reply, because the release can block. */
+  readonly failed: boolean;
   readonly exitCode?: number;
 }
 
@@ -42,13 +44,12 @@ export class Session {
     try {
       request = parseRequest(line);
       const reply = await this.#handle(request);
-      return request.op === "shutdown" ? { line: reply, exitCode: 0 } : { line: reply };
+      return { line: reply, failed: false, ...(request.op === "shutdown" && { exitCode: 0 }) };
     } catch (error) {
       this.#log(error);
       this.#awaitsHello = false;
-      await this.abandon();
       const reply = JSON.stringify({ ok: false, error: reasonOf(error) });
-      return request?.op === "shutdown" ? { line: reply, exitCode: 1 } : { line: reply };
+      return { line: reply, failed: true, ...(request?.op === "shutdown" && { exitCode: 1 }) };
     }
   }
 
