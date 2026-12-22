@@ -159,11 +159,13 @@ internal static class CoreProcess
         // .NET leaves a signal alone that the process was started to ignore, for example with `nohup`.
         private static readonly PosixSignalRegistration[] s_registrations =
         [
-            PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => StopAll()),
-            PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => StopAll()),
+            PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => StopAll(Task.Delay(s_grace))),
+            PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => StopAll(Task.Delay(s_grace))),
         ];
 
-        static EndOfThisProcess() => AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAll();
+        // Nothing starts after this event, however long the other handlers take.
+        static EndOfThisProcess() =>
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => StopAll(new TaskCompletionSource().Task);
 
         /// <summary>
         /// Starts a program that the end stops. A replay can come here after the end began. It then waits, so that
@@ -197,11 +199,11 @@ internal static class CoreProcess
             }
         }
 
-        private static void StopAll()
+        private static void StopAll(Task end)
         {
             lock (s_running)
             {
-                s_end = Task.Delay(s_grace);
+                s_end = end;
                 foreach (var process in s_running)
                 {
                     Stop(process);

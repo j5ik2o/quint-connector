@@ -4,7 +4,7 @@ using ConformanceDrivers;
 namespace QuintConnector.Xunit.Tests;
 
 /// <summary>
-/// What a replay leaves running when the test process ends before it. The first two tests run only in
+/// What a replay leaves running when the test process ends before it. The first three tests run only in
 /// the test processes that the others start.
 /// </summary>
 public class EndOfTheTestProcessTests
@@ -24,6 +24,18 @@ public class EndOfTheTestProcessTests
     {
         _ = StartReplayThatHangs();
         await TestProcess.ReadIds(Environment.GetEnvironmentVariable(Variable)!);
+    }
+
+    [Fact(Skip = "another test starts this one", SkipUnless = nameof(IsStarted))]
+    public async Task Test_whose_process_starts_a_replay_during_a_long_end()
+    {
+        await QuintReplay.ReplayFileAsync(
+            DriverCommand.For<CounterDriver>("counter"), ["conformance/counter_0.itf.json"]);
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            _ = StartReplayThatHangs();
+            Thread.Sleep(5000);
+        };
     }
 
     [Theory]
@@ -66,6 +78,19 @@ public class EndOfTheTestProcessTests
         await test.End();
 
         await WaitUntilEnded(ids);
+    }
+
+    [Fact]
+    public async Task No_replay_starts_during_the_end_of_the_process()
+    {
+        using var test = new TestProcess(nameof(Test_whose_process_starts_a_replay_during_a_long_end));
+
+        await test.End();
+
+        if (test.HasStartedTheDriver)
+        {
+            await WaitUntilEnded(await test.ReadIds());
+        }
     }
 
     private static Task StartReplayThatHangs() => QuintReplay.ReplayFileAsync(
@@ -131,6 +156,8 @@ public class EndOfTheTestProcessTests
         }
 
         private string File => Path.Combine(_directory.FullName, "ids");
+
+        public bool HasStartedTheDriver => System.IO.File.Exists(File);
 
         public Task<int[]> ReadIds() => ReadIds(File);
 

@@ -29,12 +29,18 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
         while (ReadLine(lines) is { } line)
         {
             var (reply, isFailure, exitCode) = Answer(line);
-            output.Write(reply);
-            output.Flush();
-            if (isFailure)
+            try
             {
-                // This can block, so it comes after the reply with the reason.
-                AbandonTrace();
+                output.Write(reply);
+                output.Flush();
+            }
+            finally
+            {
+                if (isFailure)
+                {
+                    // This can block, so it comes after the reply with the reason.
+                    AbandonTrace();
+                }
             }
 
             if (exitCode is { } code)
