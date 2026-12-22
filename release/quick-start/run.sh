@@ -16,6 +16,9 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 
+# Homebrew has Maven and rustup in the same directory.
+mvn=$(command -v mvn)
+
 path=
 IFS=: read -ra directories <<< "$PATH"
 for directory in "${directories[@]}"; do
@@ -49,7 +52,7 @@ echo "== Java, with Gradle"
 echo "== Java, with Maven"
 cd "$work/java"
 # The user's local repository can hold an earlier package, too.
-mvn --batch-mode --no-transfer-progress -Dmaven.repo.local="$work/maven-repository" \
+"$mvn" --batch-mode --no-transfer-progress -Dmaven.repo.local="$work/maven-repository" \
   -Dpackages="file:///${packages#/}" -DquintConnectorVersion="$2" test
 
 echo "== C#"

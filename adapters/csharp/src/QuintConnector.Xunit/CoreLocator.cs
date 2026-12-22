@@ -69,7 +69,11 @@ internal static class CoreLocator
     /// </summary>
     private static string? Packaged(string outputDirectory)
     {
-        string[] places = [Path.Combine(outputDirectory, "runtimes", Platform, "native", Name), Path.Combine(outputDirectory, Name)];
+        string[] places =
+        [
+            Path.Combine(outputDirectory, "runtimes", Platform, "native", Name),
+            Path.Combine(outputDirectory, Name),
+        ];
         var program = places.FirstOrDefault(File.Exists);
         if (program is not null && !OperatingSystem.IsWindows())
         {
