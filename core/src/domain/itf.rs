@@ -54,9 +54,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #bigint object must have exactly one key");
     }
-    let text = match tagged {
-      | Json::String(s) => s,
-      | _ => return err("#bigint value must be a string"),
+    let Json::String(text) = tagged else {
+      return err("#bigint value must be a string");
     };
     let n =
       BigInt::from_str(text).map_err(|_| ItfError(format!("#bigint value is not a decimal integer: {text:?}")))?;
@@ -66,9 +65,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #tup object must have exactly one key");
     }
-    let items = match items {
-      | Json::Array(items) => items,
-      | _ => return err("#tup value must be an array"),
+    let Json::Array(items) = items else {
+      return err("#tup value must be an array");
     };
     let mut decoded = Vec::with_capacity(items.len());
     for item in items {
@@ -80,9 +78,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #set object must have exactly one key");
     }
-    let items = match items {
-      | Json::Array(items) => items,
-      | _ => return err("#set value must be an array"),
+    let Json::Array(items) = items else {
+      return err("#set value must be an array");
     };
     let mut set = BTreeSet::new();
     for item in items {
@@ -97,9 +94,8 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
     if fields.len() != 1 {
       return err("a #map object must have exactly one key");
     }
-    let pairs = match pairs {
-      | Json::Array(pairs) => pairs,
-      | _ => return err("#map value must be an array of pairs"),
+    let Json::Array(pairs) = pairs else {
+      return err("#map value must be an array of pairs");
     };
     let mut map = BTreeMap::new();
     for pair in pairs {
@@ -175,9 +171,8 @@ pub struct ItfTrace {
 /// is unreadable.
 pub fn parse_trace(text: &str) -> Result<ItfTrace, ItfError> {
   let json: Json = serde_json::from_str(text).map_err(|e| ItfError(format!("trace is not valid JSON: {e}")))?;
-  let top = match &json {
-    | Json::Object(top) => top,
-    | _ => return err("an ITF trace must be a JSON object"),
+  let Json::Object(top) = &json else {
+    return err("an ITF trace must be a JSON object");
   };
   let source = top.get("#meta").and_then(|m| m.get("source")).and_then(|s| s.as_str()).map(|s| s.to_string());
   if let Some(meta) = top.get("#meta") {
@@ -187,9 +182,8 @@ pub fn parse_trace(text: &str) -> Result<ItfTrace, ItfError> {
       }
     }
   }
-  let states_json = match top.get("states") {
-    | Some(Json::Array(states)) => states,
-    | _ => return err("an ITF trace must have a \"states\" array"),
+  let Some(Json::Array(states_json)) = top.get("states") else {
+    return err("an ITF trace must have a \"states\" array");
   };
   if states_json.is_empty() {
     return err("an ITF trace with zero states is unreadable");
@@ -202,9 +196,8 @@ pub fn parse_trace(text: &str) -> Result<ItfTrace, ItfError> {
 }
 
 fn decode_state(json: &Json, position: usize) -> Result<ItfState, ItfError> {
-  let fields = match json {
-    | Json::Object(fields) => fields,
-    | _ => return err(format!("state {position} is not a JSON object")),
+  let Json::Object(fields) = json else {
+    return err(format!("state {position} is not a JSON object"));
   };
   let index =
     fields.get("#meta").and_then(|m| m.get("index")).and_then(|i| i.as_u64()).map(|i| i as usize).unwrap_or(position);
