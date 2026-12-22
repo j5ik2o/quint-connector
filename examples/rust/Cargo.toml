@@ -11,3 +11,6 @@ publish = false
 [dev-dependencies]
 quint-connector-core = { path = "../../core" }
 num-bigint = "0.5"
+
+[lints]
+workspace = true

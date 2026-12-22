@@ -13,3 +13,6 @@ path = "src/main.rs"
 [dependencies]
 quint-connector-core = { path = "../core" }
 counter-example = { path = "../examples/counter" }
+
+[lints]
+workspace = true
