@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -150,12 +151,35 @@ test("a cancelled replay stops the driver", async () => {
   const directory = mkdtempSync(join(tmpdir(), "quint-connector-test-"));
   const file = join(directory, "pid");
   const cancel = new AbortController();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const driver = nodeDriver(driverFile("hanging-driver.js"), file);
   const outcome = expect(replayFile(driver, [TRACE], { signal: cancel.signal })).rejects.toThrow("enough");
   const pid = await vi.waitFor(() => Number(readFileSync(file, "utf8")), 20_000);
   expect(() => process.kill(pid, 0)).not.toThrow();
   cancel.abort(new Error("enough"));
   await outcome;
+  const text = log.mock.calls.join("\n");
+  log.mockRestore();
+  expect(text).toContain("the driver hangs");
   await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 5000);
   rmSync(directory, { recursive: true });
+});
+
+describe.skipIf(process.platform === "win32")("the end of the test process", () => {
+  test.each(["SIGINT", "SIGTERM", "SIGKILL"] as const)("by %s stops the driver and leaves no file", async (signal) => {
+    const directory = mkdtempSync(join(tmpdir(), "quint-connector-test-"));
+    const file = join(directory, "pid");
+    const temporary = join(directory, "it's temporary");
+    mkdirSync(temporary);
+    const replay = spawn(process.execPath, [driverFile("hanging-replay.js"), TRACE, file], {
+      env: { ...process.env, TMPDIR: temporary },
+      stdio: "ignore",
+    });
+    const pid = await vi.waitFor(() => Number(readFileSync(file, "utf8")), 20_000);
+    expect(readdirSync(temporary)).toHaveLength(1);
+    replay.kill(signal);
+    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 5000);
+    await vi.waitFor(() => expect(readdirSync(temporary)).toEqual([]), 5000);
+    rmSync(directory, { recursive: true });
+  });
 });
