@@ -62,3 +62,13 @@ fn an_error_of_quint_is_reported() {
     assert!(output.stderr.contains(text), "{:?} lacks {text:?}", output.stderr);
   }
 }
+
+#[test]
+fn a_damaged_file_of_quint_is_reported_with_the_seed() {
+  let scratch = Scratch::new();
+  let output = run_quint(&scratch, "damage").finish();
+  assert_eq!((output.code, output.stdout.as_str()), (Some(1), ""));
+  for text in ["cannot parse trace file", "(seed 0x51ab)"] {
+    assert!(output.stderr.contains(text), "{:?} lacks {text:?}", output.stderr);
+  }
+}

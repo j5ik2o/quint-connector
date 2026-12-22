@@ -108,7 +108,11 @@ impl<D: Driver> QuintReplay<D> {
   fn replay_in_process(&self, traces: &[ItfTrace]) -> Result<Vec<ReplayOutcome>, ReplayFailure> {
     let DriverConfig { compare_fields, known_actions } = self.config.clone();
     let config = Config::from_names(compare_fields, known_actions).map_err(ReplayFailure::InvalidConfig)?;
-    replay_traces(traces, &mut CoreDriver { init: &self.init, driver: None }, &config)
+    let mut driver = CoreDriver { init: &self.init, driver: None };
+    let replayed = replay_traces(traces, &mut driver, &config);
+    // A panic here must not hide the first failure.
+    let ended = driver.end_trace().map_err(|reason| ReplayFailure::DriverError { position: None, reason });
+    replayed.and_then(|traces| ended.map(|()| traces))
   }
 }
 
@@ -198,13 +202,24 @@ struct CoreDriver<'a, D> {
   driver: Option<D>,
 }
 
+impl<D> CoreDriver<'_, D> {
+  /// Drops the driver of the last trace, which can run code of the user.
+  fn end_trace(&mut self) -> Result<(), String> {
+    let driver = self.driver.take();
+    guarded(|| {
+      drop(driver);
+      Ok(())
+    })
+  }
+}
+
 impl<D: Driver> core::Driver for CoreDriver<'_, D> {
   type State = ProjectedState;
 
   fn init(&mut self, picks: &BTreeMap<String, QuintValue>) -> Result<(), String> {
     // The previous implementation may hold what the new one needs, for
     // example a port.
-    self.driver = None;
+    self.end_trace()?;
     let picks = Picks::new(picks)?;
     self.driver = Some(guarded(|| (self.init)(&picks))?);
     Ok(())

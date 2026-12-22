@@ -31,15 +31,17 @@ pub fn seed_of_new_run(explicit: Option<&str>) -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// Returns [`ReadTracesError::File`] with the seed when Quint does not
-/// generate the traces, and the errors of [`read_traces`].
+/// Returns [`ReadTracesError::File`], which names the seed, when Quint does
+/// not generate the traces or a file is not a trace. Returns
+/// [`ReadTracesError::State`] when a state cannot be read.
 pub fn new_traces(args: &GenerateTracesArgs<'_>) -> Result<Vec<ItfTrace>, ReadTracesError> {
   let out_dir = unique_directory();
-  let traces = generate_traces(args, &out_dir)
-    .map_err(|e| ReadTracesError::File(ShellError(format!("{e}{}", seed_suffix(Some(args.seed))))))
-    .and_then(|files| read_traces(&files));
+  let traces = generate_traces(args, &out_dir).map_err(ReadTracesError::File).and_then(|files| read_traces(&files));
   remove(&out_dir);
-  traces
+  traces.map_err(|e| match e {
+    | ReadTracesError::File(e) => ReadTracesError::File(ShellError(format!("{e}{}", seed_suffix(Some(args.seed))))),
+    | state => state,
+  })
 }
 
 /// Tests replay in parallel threads, which can see the same time.

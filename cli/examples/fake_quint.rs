@@ -3,6 +3,7 @@
 //!
 //! - `hang`: start a process that loses its parent, and never end;
 //! - `leave-child`: start the same process, write a trace, and end;
+//! - `damage`: write a file that is not a trace;
 //! - `fail`: write to stderr and end with exit code 3.
 
 #![deny(
@@ -59,6 +60,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         | "leave-child" => {
           std::fs::write(value("--out-itf").replace("{seq}", "0"), TRACE)?;
         },
+        | "damage" => std::fs::write(value("--out-itf").replace("{seq}", "0"), "text")?,
         | "fail" => {
           eprintln!("a type error in the specification");
           return Ok(ExitCode::from(3));

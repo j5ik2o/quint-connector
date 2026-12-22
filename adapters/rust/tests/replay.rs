@@ -175,3 +175,39 @@ fn every_trace_gets_a_new_driver_after_the_previous_one_is_dropped() {
   replay.replay_files([COUNTER_0, COUNTER_1]).unwrap();
   assert_eq!((created.get(), alive.get()), (2, 0));
 }
+
+struct PanicsAtTheEnd(CounterDriver);
+
+impl Drop for PanicsAtTheEnd {
+  fn drop(&mut self) {
+    panic!("cannot close");
+  }
+}
+
+impl Driver for PanicsAtTheEnd {
+  fn step(&mut self, action: &str, picks: &Picks) -> Result<(), DriverError> {
+    self.0.step(action, picks)
+  }
+
+  fn project(&self) -> Result<State, DriverError> {
+    self.0.project()
+  }
+}
+
+#[test]
+fn a_panic_at_the_end_of_a_trace_fails_the_replay_but_hides_no_other_failure() {
+  let failure = |step: Step, traces: &[&str]| {
+    let config = DriverConfig::new(["count"], ["Increment", "Decrement"]);
+    let replay = QuintReplay::new(config, move |_| {
+      Ok(PanicsAtTheEnd(CounterDriver { count: BigInt::from(0), step, field: "count" }))
+    });
+    replay.replay_files(traces).unwrap_err().to_string()
+  };
+  assert_eq!(failure(count, &[COUNTER_0]), "driver error: panicked: cannot close");
+  assert_eq!(
+    failure(count, &[COUNTER_0, COUNTER_1]),
+    "trace 1 step 0 action init: driver error: panicked: cannot close"
+  );
+  let text = "trace 0 step 1 action Decrement: driver error: out of stock";
+  assert_eq!(failure(|_, _, _| Err("out of stock".into()), &[COUNTER_0]), text);
+}
