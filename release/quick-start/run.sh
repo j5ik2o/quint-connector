@@ -16,8 +16,9 @@ work=$(mktemp -d)
 work=$(cd "$work" && pwd -P)
 trap 'rm -rf "$work"' EXIT
 
-# Homebrew has Maven and rustup in the same directory.
+# A package manager can have these and rustup in the same directory.
 mvn=$(command -v mvn)
+dotnet=$(command -v dotnet)
 
 path=
 IFS=: read -ra directories <<< "$PATH"
@@ -57,7 +58,7 @@ cd "$work/java"
 
 echo "== C#"
 cd "$work/csharp"
-dotnet test --project Tests
+"$dotnet" test --project Tests
 
 echo "== C#, built for one platform"
-dotnet test --project Tests -p:UseCurrentRuntimeIdentifier=true -p:SelfContained=false
+"$dotnet" test --project Tests -p:UseCurrentRuntimeIdentifier=true -p:SelfContained=false

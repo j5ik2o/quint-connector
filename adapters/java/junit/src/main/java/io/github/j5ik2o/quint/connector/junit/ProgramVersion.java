@@ -4,11 +4,8 @@ package io.github.j5ik2o.quint.connector.junit;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Properties;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.opentest4j.AssertionFailedError;
@@ -18,16 +15,12 @@ final class ProgramVersion {
   static final String LIBRARY = libraryVersion();
 
   private static final Pattern LINE = Pattern.compile("quint-connector (\\S+) \\(Quint \\S+\\)\\R?");
-  private static final Set<Path> ACCEPTED = ConcurrentHashMap.newKeySet();
 
   private ProgramVersion() {}
 
-  /** Asks each program only once. */
+  /** Asks before every replay, because the program can be replaced while the tests run. */
   static void require(Executable program) throws IOException, InterruptedException {
-    if (!ACCEPTED.contains(program.path())) {
-      require(program, CoreProcess.run(List.of(program.path().toString(), "--version")), LIBRARY);
-      ACCEPTED.add(program.path());
-    }
+    require(program, CoreProcess.run(List.of(program.path().toString(), "--version")), LIBRARY);
   }
 
   static void require(Executable program, CoreProcess.Output output, String library) {

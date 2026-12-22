@@ -60,6 +60,7 @@ jobs:
             echo "::error::The tag v$VERSION exists already."
             exit 1
           fi
+          release/check-unpublished.sh "$VERSION"
           release/check-environment.sh "$GITHUB_REPOSITORY" release
 
   packages:

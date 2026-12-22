@@ -138,7 +138,8 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
-          retention-days: 7
+          # A release that stopped halfway needs the same files again.
+          retention-days: ${{ github.event_name == 'workflow_dispatch' && 90 || 7 }}
 
   quick-start:
     name: Quick start without Rust (${{ matrix.platform }})

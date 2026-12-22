@@ -105,7 +105,7 @@ Only the owner can do these steps. None of them has been done.
 2. Start the workflow [Release](.github/workflows/release.yml) on `main` with
    the version, and without "publish". This is a dry run. It builds the
    packages, tries the quick start on every platform, and keeps the packages as
-   an artifact of the run for 7 days. Look at them.
+   an artifact of the run for 90 days. Look at them.
 3. Start the workflow again, with "publish". It builds and tests everything once
    more, and then waits for an approval.
 4. Approve the first deployment. Two jobs start:
@@ -128,9 +128,16 @@ branch policy, or lets administrators bypass the rules. That check
 matters: GitHub creates a missing environment without any protection as soon as
 a job names it.
 
-If a job fails, run it again. `nuget push` skips the packages that nuget.org
-already has. A repeated upload to Maven Central creates a second deployment, so
+### If a release stops halfway
+
+Use "Re-run failed jobs" in the same run. It takes the same files again, and
+`nuget push` skips the packages that nuget.org already has. GitHub permits this
+for 30 days. A repeated upload to Maven Central creates a second deployment, so
 drop the first one. Delete a draft on GitHub before you create it again.
+
+Never start a new run for a version that is partly published. A new build has
+other bytes. The first job refuses it as soon as a registry shows the version.
+If the first run cannot be completed, release a new version.
 
 ## What cannot be undone
 
