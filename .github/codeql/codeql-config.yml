@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: CodeQL config for quint-connector
+
+# Test sources are not shipped code.
+paths-ignore:
+  - '**/*_test.rs'
+  - '**/tests/**/*.rs'

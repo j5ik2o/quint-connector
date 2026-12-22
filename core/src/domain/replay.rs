@@ -15,136 +15,109 @@ use std::fmt;
 /// The comparison scope and the known actions for one replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
-    /// State field names to compare, in order. Must be non-empty:
-    /// an empty scope would make every replay vacuously pass.
-    pub compare_fields: Vec<String>,
-    /// Action names the driver knows. An action outside this set is
-    /// an unknown action, never a skipped step.
-    pub known_actions: BTreeSet<String>,
+  /// State field names to compare, in order. Must be non-empty:
+  /// an empty scope would make every replay vacuously pass.
+  pub compare_fields: Vec<String>,
+  /// Action names the driver knows. An action outside this set is
+  /// an unknown action, never a skipped step.
+  pub known_actions: BTreeSet<String>,
 }
 
 impl Config {
-    /// Validate the config. Returns an error for an empty comparison
-    /// scope or an empty action table.
-    pub fn validate(&self) -> Result<(), ReplayError> {
-        if self.compare_fields.is_empty() {
-            return Err(ReplayError::InvalidConfig(
-                "comparison scope is empty; an empty scope would make every replay vacuously pass"
-                    .to_string(),
-            ));
-        }
-        if self.known_actions.is_empty() {
-            return Err(ReplayError::InvalidConfig(
-                "known action table is empty".to_string(),
-            ));
-        }
-        Ok(())
+  /// Validate the config. Returns an error for an empty comparison
+  /// scope or an empty action table.
+  pub fn validate(&self) -> Result<(), ReplayError> {
+    if self.compare_fields.is_empty() {
+      return Err(ReplayError::InvalidConfig(
+        "comparison scope is empty; an empty scope would make every replay vacuously pass".to_string(),
+      ));
     }
+    if self.known_actions.is_empty() {
+      return Err(ReplayError::InvalidConfig("known action table is empty".to_string()));
+    }
+    Ok(())
+  }
 }
 
 /// One step of a trace, as handed to the driver.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
-    /// Step index in the trace (1-based for steps after the initial
-    /// state; the initial state is step 0 and is not a `Step`).
-    pub index: usize,
-    /// The action name (`mbt::actionTaken` of the state after the step).
-    pub action: String,
-    /// The nondet picks for this step: binding name -> `Some(v)` / `None`.
-    pub picks: BTreeMap<String, QuintValue>,
-    /// The specification state after the step.
-    pub expected_state: BTreeMap<String, QuintValue>,
+  /// Step index in the trace (1-based for steps after the initial
+  /// state; the initial state is step 0 and is not a `Step`).
+  pub index: usize,
+  /// The action name (`mbt::actionTaken` of the state after the step).
+  pub action: String,
+  /// The nondet picks for this step: binding name -> `Some(v)` / `None`.
+  pub picks: BTreeMap<String, QuintValue>,
+  /// The specification state after the step.
+  pub expected_state: BTreeMap<String, QuintValue>,
 }
 
 /// The first divergence of a failed replay.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Divergence {
-    /// Which trace in the run failed (0-based).
-    pub trace_index: usize,
-    /// Index of the first divergent step.
-    pub step_index: usize,
-    /// The action at that step.
-    pub action: String,
-    /// The first field whose values diverged.
-    pub field: String,
-    /// The specification's value for that field.
-    pub expected: QuintValue,
-    /// The implementation's value for that field.
-    pub actual: QuintValue,
+  /// Which trace in the run failed (0-based).
+  pub trace_index: usize,
+  /// Index of the first divergent step.
+  pub step_index: usize,
+  /// The action at that step.
+  pub action: String,
+  /// The first field whose values diverged.
+  pub field: String,
+  /// The specification's value for that field.
+  pub expected: QuintValue,
+  /// The implementation's value for that field.
+  pub actual: QuintValue,
 }
 
 impl fmt::Display for Divergence {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "trace {} step {} action {}: field {} diverged: expected {}, actual {}",
-            self.trace_index, self.step_index, self.action, self.field, self.expected, self.actual
-        )
-    }
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(
+      f,
+      "trace {} step {} action {}: field {} diverged: expected {}, actual {}",
+      self.trace_index, self.step_index, self.action, self.field, self.expected, self.actual
+    )
+  }
 }
 
 /// Why a replay failed. Every variant is a failure, never a silent
 /// success.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReplayError {
-    /// The trace has zero states.
-    EmptyTrace,
-    /// The config is invalid (e.g. an empty comparison scope).
-    InvalidConfig(String),
-    /// A step's action is missing or unreadable.
-    UnreadableStep {
-        trace_index: usize,
-        step_index: usize,
-        reason: String,
-    },
-    /// A step names an action the driver does not know.
-    UnknownAction {
-        trace_index: usize,
-        step_index: usize,
-        action: String,
-    },
-    /// The driver reported an error while executing a step.
-    DriverError {
-        trace_index: usize,
-        step_index: usize,
-        reason: String,
-    },
-    /// The implementation state diverged from the specification state.
-    Divergence(Divergence),
+  /// The trace has zero states.
+  EmptyTrace,
+  /// The config is invalid (e.g. an empty comparison scope).
+  InvalidConfig(String),
+  /// A step's action is missing or unreadable.
+  UnreadableStep { trace_index: usize, step_index: usize, reason: String },
+  /// A step names an action the driver does not know.
+  UnknownAction { trace_index: usize, step_index: usize, action: String },
+  /// The driver reported an error while executing a step.
+  DriverError { trace_index: usize, step_index: usize, reason: String },
+  /// The implementation state diverged from the specification state.
+  /// Boxed: the payload holds two arbitrary-precision values, so
+  /// the unboxed variant would make every `Result<_, ReplayError>`
+  /// large (see `clippy::result_large_err`).
+  Divergence(Box<Divergence>),
 }
 
 impl fmt::Display for ReplayError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ReplayError::EmptyTrace => write!(f, "trace has zero states"),
-            ReplayError::InvalidConfig(reason) => write!(f, "invalid config: {reason}"),
-            ReplayError::UnreadableStep {
-                trace_index,
-                step_index,
-                reason,
-            } => write!(
-                f,
-                "trace {trace_index} step {step_index} is unreadable: {reason}"
-            ),
-            ReplayError::UnknownAction {
-                trace_index,
-                step_index,
-                action,
-            } => write!(
-                f,
-                "trace {trace_index} step {step_index}: unknown action {action:?}"
-            ),
-            ReplayError::DriverError {
-                trace_index,
-                step_index,
-                reason,
-            } => write!(
-                f,
-                "trace {trace_index} step {step_index}: driver error: {reason}"
-            ),
-            ReplayError::Divergence(d) => write!(f, "{d}"),
-        }
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      | ReplayError::EmptyTrace => write!(f, "trace has zero states"),
+      | ReplayError::InvalidConfig(reason) => write!(f, "invalid config: {reason}"),
+      | ReplayError::UnreadableStep { trace_index, step_index, reason } => {
+        write!(f, "trace {trace_index} step {step_index} is unreadable: {reason}")
+      },
+      | ReplayError::UnknownAction { trace_index, step_index, action } => {
+        write!(f, "trace {trace_index} step {step_index}: unknown action {action:?}")
+      },
+      | ReplayError::DriverError { trace_index, step_index, reason } => {
+        write!(f, "trace {trace_index} step {step_index}: driver error: {reason}")
+      },
+      | ReplayError::Divergence(d) => write!(f, "{d}"),
     }
+  }
 }
 
 impl std::error::Error for ReplayError {}
@@ -152,10 +125,10 @@ impl std::error::Error for ReplayError {}
 /// The successful result of replaying one trace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReplayOutcome {
-    /// Which trace was replayed (0-based).
-    pub trace_index: usize,
-    /// How many steps were checked (states minus the initial state).
-    pub steps_checked: usize,
+  /// Which trace was replayed (0-based).
+  pub trace_index: usize,
+  /// How many steps were checked (states minus the initial state).
+  pub steps_checked: usize,
 }
 
 /// The observable state of an implementation, as the driver projects
@@ -163,79 +136,79 @@ pub struct ReplayOutcome {
 /// be built from the driver and from the specification, and compared
 /// field by field.
 pub trait State<D>: Sized + PartialEq {
-    /// Build the state from the driver (the implementation side).
-    fn from_driver(driver: &D) -> Result<Self, String>;
-    /// Build the state from the specification side: `value` is the
-    /// decoded specification state record for one step.
-    fn from_spec(value: &QuintValue) -> Result<Self, String>;
-    /// The value of one compared field, for divergence reporting.
-    fn field(&self, name: &str) -> Option<QuintValue>;
+  /// Build the state from the driver (the implementation side).
+  fn from_driver(driver: &D) -> Result<Self, String>;
+  /// Build the state from the specification side: `value` is the
+  /// decoded specification state record for one step.
+  fn from_spec(value: &QuintValue) -> Result<Self, String>;
+  /// The value of one compared field, for divergence reporting.
+  fn field(&self, name: &str) -> Option<QuintValue>;
 }
 
 /// A driver: the language-specific code that executes Quint actions
 /// on a real implementation.
 pub trait Driver: Sized {
-    /// The driver's observable state type.
-    type State: State<Self>;
+  /// The driver's observable state type.
+  type State: State<Self>;
 
-    /// Initialise the implementation (the trace's initial state).
-    fn init(&mut self) -> Result<(), String>;
-    /// Execute one step: the action named in `step.action`, with the
-    /// nondet picks in `step.picks`.
-    fn step(&mut self, step: &Step) -> Result<(), String>;
+  /// Initialise the implementation (the trace's initial state).
+  fn init(&mut self) -> Result<(), String>;
+  /// Execute one step: the action named in `step.action`, with the
+  /// nondet picks in `step.picks`.
+  fn step(&mut self, step: &Step) -> Result<(), String>;
 }
 
 /// Compare one actual state against one expected state, restricted to
 /// the comparison scope, in scope order. Returns the first divergence,
 /// if any. Pure: no I/O, no driver calls.
 pub fn compare_states<D, S>(
-    trace_index: usize,
-    step_index: usize,
-    action: &str,
-    actual: &S,
-    expected: &S,
-    config: &Config,
+  trace_index: usize,
+  step_index: usize,
+  action: &str,
+  actual: &S,
+  expected: &S,
+  config: &Config,
 ) -> Option<Divergence>
 where
-    S: State<D>,
+  S: State<D>,
 {
-    for field in &config.compare_fields {
-        let actual_value = actual.field(field);
-        let expected_value = expected.field(field);
-        if actual_value != expected_value {
-            return Some(Divergence {
-                trace_index,
-                step_index,
-                action: action.to_string(),
-                field: field.clone(),
-                expected: expected_value.unwrap_or(QuintValue::Str("<missing>".to_string())),
-                actual: actual_value.unwrap_or(QuintValue::Str("<missing>".to_string())),
-            });
-        }
+  for field in &config.compare_fields {
+    let actual_value = actual.field(field);
+    let expected_value = expected.field(field);
+    if actual_value != expected_value {
+      return Some(Divergence {
+        trace_index,
+        step_index,
+        action: action.to_string(),
+        field: field.clone(),
+        expected: expected_value.unwrap_or(QuintValue::Str("<missing>".to_string())),
+        actual: actual_value.unwrap_or(QuintValue::Str("<missing>".to_string())),
+      });
     }
-    None
+  }
+  None
 }
 
 /// Build the [`Step`]s of a trace (states 1..n) without running any
 /// driver. Fails closed on an unknown action or an unreadable step.
 pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, ReplayError> {
-    let mut steps = Vec::with_capacity(trace.states.len().saturating_sub(1));
-    for (i, state) in trace.states.iter().enumerate().skip(1) {
-        if state.action.is_empty() {
-            return Err(ReplayError::UnreadableStep {
-                trace_index,
-                step_index: i,
-                reason: "mbt::actionTaken is empty".to_string(),
-            });
-        }
-        steps.push(Step {
-            index: i,
-            action: state.action.clone(),
-            picks: state.picks.clone(),
-            expected_state: state.state.clone(),
-        });
+  let mut steps = Vec::with_capacity(trace.states.len().saturating_sub(1));
+  for (i, state) in trace.states.iter().enumerate().skip(1) {
+    if state.action.is_empty() {
+      return Err(ReplayError::UnreadableStep {
+        trace_index,
+        step_index: i,
+        reason: "mbt::actionTaken is empty".to_string(),
+      });
     }
-    Ok(steps)
+    steps.push(Step {
+      index: i,
+      action: state.action.clone(),
+      picks: state.picks.clone(),
+      expected_state: state.state.clone(),
+    });
+  }
+  Ok(steps)
 }
 
 /// Replay one trace against a driver, following
@@ -247,92 +220,52 @@ pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, Repla
 /// The first divergence stops the replay and is reported; later
 /// steps are not checked.
 pub fn replay_trace<D>(
-    trace: &ItfTrace,
-    driver: &mut D,
-    config: &Config,
-    trace_index: usize,
+  trace: &ItfTrace,
+  driver: &mut D,
+  config: &Config,
+  trace_index: usize,
 ) -> Result<ReplayOutcome, ReplayError>
 where
-    D: Driver,
+  D: Driver,
 {
-    config.validate()?;
-    if trace.states.is_empty() {
-        return Err(ReplayError::EmptyTrace);
+  config.validate()?;
+  if trace.states.is_empty() {
+    return Err(ReplayError::EmptyTrace);
+  }
+  let initial = &trace.states[0];
+  if initial.action != "init" {
+    return Err(ReplayError::UnreadableStep {
+      trace_index,
+      step_index: 0,
+      reason: format!("initial state action must be \"init\", got {:?}", initial.action),
+    });
+  }
+  driver.init().map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
+  let actual =
+    D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
+  let expected = D::State::from_spec(&QuintValue::Record(initial.state.clone()))
+    .map_err(|reason| ReplayError::UnreadableStep { trace_index, step_index: 0, reason })?;
+  if let Some(d) = compare_states(trace_index, 0, "init", &actual, &expected, config) {
+    return Err(ReplayError::Divergence(Box::new(d)));
+  }
+
+  let steps = steps_of(trace, trace_index)?;
+  for step in &steps {
+    if !config.known_actions.contains(&step.action) {
+      return Err(ReplayError::UnknownAction { trace_index, step_index: step.index, action: step.action.clone() });
     }
-    let initial = &trace.states[0];
-    if initial.action != "init" {
-        return Err(ReplayError::UnreadableStep {
-            trace_index,
-            step_index: 0,
-            reason: format!(
-                "initial state action must be \"init\", got {:?}",
-                initial.action
-            ),
-        });
-    }
-    driver.init().map_err(|reason| ReplayError::DriverError {
-        trace_index,
-        step_index: 0,
-        reason,
-    })?;
+    driver.step(step).map_err(|reason| ReplayError::DriverError { trace_index, step_index: step.index, reason })?;
     let actual = D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError {
-        trace_index,
-        step_index: 0,
-        reason,
+      trace_index,
+      step_index: step.index,
+      reason,
     })?;
-    let expected =
-        D::State::from_spec(&QuintValue::Record(initial.state.clone())).map_err(|reason| {
-            ReplayError::UnreadableStep {
-                trace_index,
-                step_index: 0,
-                reason,
-            }
-        })?;
-    if let Some(d) = compare_states(trace_index, 0, "init", &actual, &expected, config) {
-        return Err(ReplayError::Divergence(d));
+    let expected = D::State::from_spec(&QuintValue::Record(step.expected_state.clone()))
+      .map_err(|reason| ReplayError::UnreadableStep { trace_index, step_index: step.index, reason })?;
+    if let Some(d) = compare_states(trace_index, step.index, &step.action, &actual, &expected, config) {
+      return Err(ReplayError::Divergence(Box::new(d)));
     }
+  }
 
-    let steps = steps_of(trace, trace_index)?;
-    for step in &steps {
-        if !config.known_actions.contains(&step.action) {
-            return Err(ReplayError::UnknownAction {
-                trace_index,
-                step_index: step.index,
-                action: step.action.clone(),
-            });
-        }
-        driver
-            .step(step)
-            .map_err(|reason| ReplayError::DriverError {
-                trace_index,
-                step_index: step.index,
-                reason,
-            })?;
-        let actual = D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError {
-            trace_index,
-            step_index: step.index,
-            reason,
-        })?;
-        let expected = D::State::from_spec(&QuintValue::Record(step.expected_state.clone()))
-            .map_err(|reason| ReplayError::UnreadableStep {
-                trace_index,
-                step_index: step.index,
-                reason,
-            })?;
-        if let Some(d) = compare_states(
-            trace_index,
-            step.index,
-            &step.action,
-            &actual,
-            &expected,
-            config,
-        ) {
-            return Err(ReplayError::Divergence(d));
-        }
-    }
-
-    Ok(ReplayOutcome {
-        trace_index,
-        steps_checked: steps.len(),
-    })
+  Ok(ReplayOutcome { trace_index, steps_checked: steps.len() })
 }

@@ -11,33 +11,27 @@
 //! silently fall back to another seed.
 
 /// Resolve the seed to use, in priority order.
-pub fn resolve_seed(
-    explicit: Option<&str>,
-    env_seed: Option<&str>,
-    generated: &str,
-) -> Result<String, String> {
-    if let Some(seed) = explicit {
-        validate_seed(seed)?;
-        return Ok(seed.to_string());
-    }
-    if let Some(seed) = env_seed {
-        validate_seed(seed)?;
-        return Ok(seed.to_string());
-    }
-    validate_seed(generated)?;
-    Ok(generated.to_string())
+pub fn resolve_seed(explicit: Option<&str>, env_seed: Option<&str>, generated: &str) -> Result<String, String> {
+  if let Some(seed) = explicit {
+    validate_seed(seed)?;
+    return Ok(seed.to_string());
+  }
+  if let Some(seed) = env_seed {
+    validate_seed(seed)?;
+    return Ok(seed.to_string());
+  }
+  validate_seed(generated)?;
+  Ok(generated.to_string())
 }
 
 /// Check that a seed string is a valid hex seed.
 pub fn validate_seed(seed: &str) -> Result<(), String> {
-    let digits = seed
-        .strip_prefix("0x")
-        .ok_or_else(|| format!("seed {seed:?} must start with 0x"))?;
-    if digits.is_empty() {
-        return Err(format!("seed {seed:?} has no hex digits after 0x"));
-    }
-    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err(format!("seed {seed:?} contains non-hex digits"));
-    }
-    Ok(())
+  let digits = seed.strip_prefix("0x").ok_or_else(|| format!("seed {seed:?} must start with 0x"))?;
+  if digits.is_empty() {
+    return Err(format!("seed {seed:?} has no hex digits after 0x"));
+  }
+  if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+    return Err(format!("seed {seed:?} contains non-hex digits"));
+  }
+  Ok(())
 }
