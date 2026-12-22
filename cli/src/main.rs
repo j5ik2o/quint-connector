@@ -218,11 +218,10 @@ fn replay_file_command(args: &Args) -> ExitCode {
 
 fn main() -> ExitCode {
   let argv: Vec<String> = std::env::args().skip(1).collect();
-  if argv.is_empty() {
+  let Some((subcommand, rest)) = argv.split_first() else {
     eprintln!("{}", usage());
     return ExitCode::from(2);
-  }
-  let (subcommand, rest) = argv.split_first().unwrap();
+  };
   let args = match Args::parse(rest) {
     | Ok(args) => args,
     | Err(e) => {
