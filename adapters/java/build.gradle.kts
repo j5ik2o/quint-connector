@@ -58,7 +58,8 @@ allprojects {
     systemProperty("junit.jupiter.execution.parallel.enabled", "true")
     systemProperty("junit.jupiter.execution.parallel.mode.default", "concurrent")
     // Every JVM logs a line when it starts, also the drivers. It must not get between the replies.
-    environment("JAVA_TOOL_OPTIONS", "-Xlog:gc")
+    val inherited = providers.environmentVariable("JAVA_TOOL_OPTIONS").map { "$it " }.orElse("")
+    environment("JAVA_TOOL_OPTIONS", inherited.get() + "-Xlog:gc")
     testLogging {
       exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
