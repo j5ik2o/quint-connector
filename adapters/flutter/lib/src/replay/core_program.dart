@@ -124,10 +124,41 @@ Future<void> _stop(Process core) async {
   if (Platform.isWindows) {
     // Windows has no signal that lets the core stop Quint and the driver itself.
     await Process.run('taskkill', ['/pid', '${core.pid}', '/t', '/f']);
+    await _removeTracesOf(core.pid);
   } else {
     core.kill();
   }
   await core.exitCode;
+}
+
+/// Removes the traces that Quint was generating for a core that was just killed. The core
+/// names their directory after its process ID.
+Future<void> _removeTracesOf(int corePid) async {
+  try {
+    final name = RegExp('[/\\\\]quint-connector-$corePid-[^/\\\\]*\$');
+    // All at once, because the system can give the ID to another process later.
+    final directories = [
+      for (final entry in Directory.systemTemp.listSync(followLinks: false))
+        if (entry is Directory && name.hasMatch(entry.path)) entry,
+    ];
+    for (final directory in directories) {
+      await _remove(directory);
+    }
+  } on FileSystemException catch (error) {
+    print('quint-connector: cannot remove the generated traces: $error');
+  }
+}
+
+/// Windows can need a moment to close the files of a killed process.
+Future<void> _remove(Directory directory) async {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      return directory.deleteSync(recursive: true);
+    } on FileSystemException {
+      if (attempt == 20) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
 }
 
 /// Stops [core] when this process ends in any way, also by SIGKILL, which `flutter test`
