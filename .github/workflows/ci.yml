@@ -19,9 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
@@ -31,8 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-node@v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
       - name: Install pinned Quint
@@ -42,11 +40,14 @@ jobs:
           quint --version
       - name: Check Quint specs
         run: |
+          # The TypeScript backend needs no download. The Rust backend fetches
+          # its evaluator binary from GitHub releases without authentication,
+          # so it fails on rate-limited networks.
           quint typecheck spec/counter.qnt
           quint typecheck spec/replay.qnt
-          quint test spec/counter.qnt
-          quint test spec/replay.qnt
-          quint test spec/conformance/counter.qnt
+          quint test --backend typescript spec/counter.qnt
+          quint test --backend typescript spec/replay.qnt
+          quint test --backend typescript spec/conformance/counter.qnt
       - name: Build the CLI
         run: cargo build --release --package quint-connector-cli
       - name: Replay with the built CLI
