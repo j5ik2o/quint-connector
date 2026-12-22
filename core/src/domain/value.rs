@@ -32,7 +32,12 @@ pub enum QuintValue {
   /// A sum-type variant: `tag` carries `value`.
   /// `Option` is an ordinary sum type here: `Some(v)` and
   /// `None` (carrying the empty tuple).
-  Variant { tag: String, value: Box<QuintValue> },
+  Variant {
+    /// The variant name.
+    tag: String,
+    /// The payload. A variant without one carries the empty tuple.
+    value: Box<QuintValue>,
+  },
 }
 
 impl QuintValue {

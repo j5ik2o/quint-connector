@@ -25,26 +25,38 @@ use std::{
 
 pub mod broken;
 
+/// What happened to a reservation. Only an open one can still change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReservationStatus {
+  /// The units are set aside.
   Open,
+  /// The units are available again.
   Cancelled,
+  /// The units have left the warehouse.
   Shipped,
 }
 
+/// Units of one product, set aside for a customer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reservation {
+  /// The reserved product.
   pub product: String,
+  /// How many units are reserved.
   pub quantity: NonZeroU32,
+  /// Whether the reservation is still open.
   pub status: ReservationStatus,
 }
 
 /// Why the inventory refused a request. A refused request changes nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rejection {
+  /// The reservation identifier was already used.
   DuplicateReservation,
+  /// Not enough units are available.
   InsufficientStock,
+  /// No reservation has this identifier.
   UnknownReservation,
+  /// The reservation is already cancelled or shipped.
   ReservationClosed,
 }
 
@@ -67,6 +79,7 @@ struct Stock {
   available: u64,
 }
 
+/// The stock of every product and every reservation made on it.
 #[derive(Clone, Debug, Default)]
 pub struct Inventory {
   stock: BTreeMap<String, Stock>,
@@ -74,10 +87,12 @@ pub struct Inventory {
 }
 
 impl Inventory {
+  /// An inventory without stock or reservations.
   pub fn new() -> Self {
     Self::default()
   }
 
+  /// Add units that arrived at the warehouse.
   pub fn receive(&mut self, product: &str, quantity: NonZeroU32) {
     let stock = self.stock.entry(product.to_string()).or_default();
     stock.on_hand += u64::from(quantity.get());

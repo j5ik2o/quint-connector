@@ -83,8 +83,11 @@ impl fmt::Display for Divergence {
 /// Which side of a comparison lacks a field of the comparison scope.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MissingFrom {
+  /// Only the specification state lacks the field.
   Specification,
+  /// Only the implementation state lacks the field.
   Implementation,
+  /// Both states lack the field.
   Both,
 }
 
@@ -107,14 +110,46 @@ pub enum ReplayError {
   /// The config is invalid (e.g. an empty comparison scope).
   InvalidConfig(String),
   /// A step's action is missing or unreadable.
-  UnreadableStep { trace_index: usize, step_index: usize, reason: String },
+  UnreadableStep {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the unreadable step.
+    step_index: usize,
+    /// Why the step is unreadable.
+    reason: String,
+  },
   /// A step names an action the driver does not know.
-  UnknownAction { trace_index: usize, step_index: usize, action: String },
+  UnknownAction {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the step with the unknown action.
+    step_index: usize,
+    /// The action that the driver does not know.
+    action: String,
+  },
   /// The driver reported an error while executing a step.
-  DriverError { trace_index: usize, step_index: usize, reason: String },
+  DriverError {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the step that the driver could not execute.
+    step_index: usize,
+    /// The error that the driver reported.
+    reason: String,
+  },
   /// A field of the comparison scope is missing, so it cannot be
   /// compared. Missing from both sides is a failure too, never a match.
-  MissingField { trace_index: usize, step_index: usize, action: String, field: String, missing_from: MissingFrom },
+  MissingField {
+    /// Which trace in the run failed (0-based).
+    trace_index: usize,
+    /// Index of the step whose states lack the field.
+    step_index: usize,
+    /// The action at that step.
+    action: String,
+    /// The missing field.
+    field: String,
+    /// Which side lacks the field.
+    missing_from: MissingFrom,
+  },
   /// The implementation state diverged from the specification state.
   /// Boxed: the payload holds two arbitrary-precision values, so
   /// the unboxed variant would make every `Result<_, ReplayError>`

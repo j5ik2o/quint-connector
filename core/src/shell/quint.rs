@@ -64,13 +64,21 @@ pub fn check_quint_version(quint_bin: &str) -> Result<String, ShellError> {
 /// `clippy::too_many_arguments`).
 #[derive(Clone, Debug)]
 pub struct GenerateTracesArgs<'a> {
+  /// The Quint executable: a name on `PATH` or a path.
   pub quint_bin: &'a str,
+  /// The Quint specification file.
   pub spec_path: &'a Path,
+  /// The module to run (`--main`).
   pub main_module: &'a str,
+  /// The seed, as a hex string (`--seed`).
   pub seed: &'a str,
+  /// How many runs Quint tries (`--max-samples`).
   pub max_samples: u32,
+  /// The maximum number of steps in one run (`--max-steps`).
   pub max_steps: u32,
+  /// How many traces Quint must write (`--n-traces`).
   pub n_traces: u32,
+  /// The directory for the trace files. Created if it does not exist.
   pub out_dir: &'a Path,
 }
 
