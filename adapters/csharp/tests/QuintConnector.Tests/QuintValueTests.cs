@@ -56,7 +56,7 @@ public class QuintValueTests
             ("a", new QuintSet([10, 9, "x"])),
             ("b", new QuintMap([("k", new QuintTuple(true, "\"\\\n\0"))])),
             ("c", new QuintVariant("None")));
-        Assert.Equal("""{a: Set("x", 9, 10), b: Map("k" -> (true, "\"\\\n\0")), c: None(())}""", value.ToString());
+        Assert.Equal("""{a: Set(10, 9, "x"), b: Map("k" -> (true, "\"\\\n\0")), c: None(())}""", value.ToString());
     }
 
     [Theory]

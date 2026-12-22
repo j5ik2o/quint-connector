@@ -13,16 +13,12 @@ internal static class ValueText
         QuintBoolean boolean => boolean.Value ? "true" : "false",
         QuintString text => Quote(text.Value),
         QuintTuple tuple => $"({Join(tuple.Elements.Select(Of))})",
-        QuintSet set => $"Set({Join(Sorted(set.Elements).Select(Of))})",
+        QuintSet set => $"Set({Join(set.InOrder.Select(Of))})",
         QuintMap map => $"Map({Join(map.Entries.Select(entry => $"{Of(entry.Key)} -> {Of(entry.Value)}"))})",
         QuintRecord record => $"{{{Join(record.Fields.Select(field => $"{field.Key}: {Of(field.Value)}"))}}}",
         QuintVariant variant => $"{variant.Tag}({Of(variant.Value)})",
         _ => throw new QuintValueException($"{value.GetType()} is not a Quint value"),
     };
-
-    // The elements of a set have no order of their own, but a message must always be the same.
-    private static IEnumerable<QuintValue> Sorted(IEnumerable<QuintValue> elements) =>
-        elements.OrderBy(element => (element as QuintInteger)?.Value).ThenBy(Of, StringComparer.Ordinal);
 
     private static string Join(IEnumerable<string> items) => string.Join(", ", items);
 

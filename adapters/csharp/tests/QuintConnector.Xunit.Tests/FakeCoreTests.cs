@@ -89,6 +89,10 @@ public class FakeCoreTests
             Assert.Equal(s_program, Find(null));
             Assert.Equal(onPath, Find(onPath));
 
+            environment.Remove("QUINT_CONNECTOR_CLI");
+            environment["PATH"] = Path.GetRelativePath(Environment.CurrentDirectory, directory.FullName);
+            Assert.True(Path.IsPathFullyQualified(Find(null)));
+
             // A wrong setting does not fall back.
             Assert.Contains("ReplayOptions.CliPath", Assert.Throws<ReplayFailedException>(() => Find("missing")).Message);
             environment["QUINT_CONNECTOR_CLI"] = "missing";

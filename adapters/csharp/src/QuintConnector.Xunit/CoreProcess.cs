@@ -100,7 +100,19 @@ internal static class CoreProcess
         }
         else
         {
+            KillTree(process);
+        }
+    }
+
+    private static void KillTree(Process process)
+    {
+        try
+        {
             process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+            // The process ended in the meantime.
         }
     }
 
@@ -112,7 +124,7 @@ internal static class CoreProcess
         }
         catch (TimeoutException)
         {
-            process.Kill(entireProcessTree: true);
+            KillTree(process);
             await process.WaitForExitAsync().WaitAsync(s_grace);
         }
     }

@@ -26,7 +26,8 @@ internal static class CoreLocator
         var name = OperatingSystem.IsWindows() ? "quint-connector.exe" : "quint-connector";
         return (environment("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Select(directory => Path.Combine(directory, name))
+            // Absolute, because the core starts in another directory. Windows allows quotes around an entry.
+            .Select(directory => Path.GetFullPath(Path.Combine(directory.Trim('"'), name)))
             .FirstOrDefault(File.Exists)
             ?? throw new ReplayFailedException($"cannot find quint-connector. {HowToFix}");
     }

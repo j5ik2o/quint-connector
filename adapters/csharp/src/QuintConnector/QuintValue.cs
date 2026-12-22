@@ -153,19 +153,26 @@ public sealed record QuintSet : QuintValue
     {
         ArgumentNullException.ThrowIfNull(elements);
         var unique = new HashSet<QuintValue>();
+        var inOrder = new List<QuintValue>();
         foreach (var element in elements)
         {
             if (!unique.Add(NotNull.Checked(element)))
             {
                 throw new QuintValueException("a set must not contain an element twice");
             }
+
+            inOrder.Add(element);
         }
 
         _elements = unique.ToFrozenSet();
+        InOrder = inOrder;
     }
 
     /// <summary>The elements, in no particular order.</summary>
     public IReadOnlySet<QuintValue> Elements => _elements;
+
+    /// <summary>The elements as they were given. A message then keeps the order of the core.</summary>
+    internal IReadOnlyList<QuintValue> InOrder { get; }
 
     private protected override string TypeName => "a set";
 

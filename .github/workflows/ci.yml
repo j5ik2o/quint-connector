@@ -183,7 +183,7 @@ jobs:
         run: dotnet format --verify-no-changes --no-restore
       # Last, because the steps above must work without Quint.
       - name: Generate new traces and replay them
-        if: runner.os == 'Linux'
+        shell: bash
         run: |
           npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
           dotnet test --no-build --project tests/QuintConnector.Xunit.Tests --explicit only

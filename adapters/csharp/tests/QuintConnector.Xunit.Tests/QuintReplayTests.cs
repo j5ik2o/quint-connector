@@ -121,7 +121,14 @@ public class QuintReplayTests
     [Fact(Explicit = true)]
     public async Task Run_replays_new_traces()
     {
-        var options = new RunOptions { Seed = "0x51ab", MaxSamples = 10, MaxSteps = 10, TraceCount = 3 };
+        var options = new RunOptions
+        {
+            Seed = "0x51ab",
+            MaxSamples = 10,
+            MaxSteps = 10,
+            TraceCount = 3,
+            QuintPath = OperatingSystem.IsWindows() ? "quint.cmd" : null,
+        };
         var report = await QuintReplay.RunAsync(
             DriverCommand.For<CounterDriver>("counter"), "conformance/counter.qnt", "counter", options);
         Assert.Equal(3, report.Traces.Count);
