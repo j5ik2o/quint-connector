@@ -266,10 +266,12 @@ target/debug/quint-connector run --spec spec/counter.qnt --main counter \
 ```
 
 The same seed reproduces the same traces: re-running the command
-above produces traces whose `states` and `vars` are identical to
-the committed conformance set. Only `#meta.description` and
-`#meta.timestamp` differ, because Quint embeds the creation time
-there.
+above produces traces whose `states` and `vars` are identical. Only
+`#meta.description` and `#meta.timestamp` differ, because Quint embeds
+the creation time there. The traces are not those of the conformance
+set, although its seed is the same. The backend `rust` of Quint wrote
+that set, and `run` uses the backend `typescript`, which makes other
+choices.
 
 Negative control (the deliberately broken counter must fail, naming
 the divergent step):
