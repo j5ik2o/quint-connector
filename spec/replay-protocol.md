@@ -44,10 +44,20 @@ the initial state.
    success.
 2. **Empty check.** If the trace has zero states, the replay FAILS
    with `EmptyTrace`. A trace that checks nothing is not a pass.
-3. **Initial state.** The driver is initialised from `s[0]`'s action
-   (`init`). The implementation state after initialisation is
-   compared with `s[0]`'s specification state, restricted to the
-   comparison scope. A mismatch is a divergence at step index 0.
+3. **Initial state.** The action of `s[0]` must be `init`; anything
+   else FAILS with `UnreadableStep` at step 0.
+   a. Initialise the driver with the nondet picks from
+      `s[0].mbt::nondetPicks`, in the same form as the picks of a step
+      (see `spec/itf.md` §2). A specification that chooses values with
+      `nondet` in `init` is replayed with those values. The driver
+      receives the picks only, never the specification state.
+   b. If the driver reports an error, for example because a pick it
+      needs is absent, FAIL with `DriverError` at step 0.
+   c. Compare the implementation state after initialisation with
+      `s[0]`'s specification state, restricted to the comparison
+      scope. A scope field that is missing from either state, or from
+      both, FAILS with `MissingField` at step 0 (see §5). A mismatch is
+      a divergence at step index 0.
 4. **Steps.** For each `i` from 1 to `n-1`, in order, never skipping:
    a. Read the action from `s[i].mbt::actionTaken` and the nondet
       picks from `s[i].mbt::nondetPicks` (see `spec/itf.md` §2).
@@ -60,11 +70,14 @@ the initial state.
       step `i`, carrying the driver's reason.
    f. Project the implementation state and compare it with
       `s[i]`'s specification state, restricted to the comparison
-      scope. On a mismatch, record a divergence at step `i` and
+      scope. If a scope field is missing from either state, or from
+      both, FAIL with `MissingField` at step `i` (see §5). On a
+      mismatch, record a divergence at step `i` and
       STOP: the replay FAILS with that divergence. Later steps are
       not checked, and the first divergence is never overwritten.
 5. **Success.** The replay succeeds only if every state was decoded,
-   every step was dispatched, and no step diverged.
+   every step was dispatched, every scope field was present in both
+   states at every step, and no step diverged.
 
 The loop is fail-closed at every step: anything that cannot be read,
 dispatched, or compared is a failure, never a silent success.
@@ -74,15 +87,19 @@ dispatched, or compared is a failure, never a silent success.
 A failed replay reports, at minimum:
 
 - `trace_index`: which trace in the run failed (0-based).
-- `step_index`: the index of the first divergent (or unreadable, or
-  unknown) step.
+- `step_index`: the index of the step that failed.
 - `action`: the action name at that step, when known.
-- `field`: the first field whose values diverged, when the failure
-  is a state mismatch.
-- `expected`: the specification's value for that field.
-- `actual`: the implementation's value for that field.
-- `kind`: one of `Divergence`, `EmptyTrace`, `UnknownAction`,
-  `UnreadableStep`, `DriverError`.
+- `field`: the first field, in scope order, whose values diverged or
+  that was missing, when the failure is a `Divergence` or a
+  `MissingField`.
+- `expected`: the specification's value for that field, for a
+  `Divergence`.
+- `actual`: the implementation's value for that field, for a
+  `Divergence`.
+- `missing_from`: `Specification`, `Implementation`, or `Both`, for a
+  `MissingField`.
+- `kind`: one of `Divergence`, `MissingField`, `EmptyTrace`,
+  `UnknownAction`, `UnreadableStep`, `DriverError`.
 
 A human-readable rendering must name the trace index, the step index,
 the action, and the field, in that order, so a failure can be
@@ -96,6 +113,17 @@ specification declares comparable. Only those fields are compared.
 - For the counter example, the scope is `["count"]`.
 - Fields outside the scope are ignored, even if the implementation
   has them. The implementation's internal state is never compared.
+- Every field in the scope must be present in both the specification
+  state and the implementation state, at every step. A field missing
+  from either side, or from both, fails the replay. Two missing values
+  are never equal: otherwise a misspelled field name would pass without
+  comparing anything.
+- Fields are checked in scope order. The first field that is missing or
+  diverges decides the failure.
+  There is one exception. If the specification state cannot be projected
+  into a comparable shape, no field can be compared. The failure is then
+  `MissingField` for the first scope field that the specification state
+  lacks, or `UnreadableStep` if it lacks none.
 - An empty scope is a configuration error: it would make every
   replay vacuously pass. The core must reject it.
 - The scope is declared by the driver (the specification side of the

@@ -155,6 +155,8 @@ A replay fails, never silently succeeds, when:
 - a step cannot be decoded,
 - the comparison scope is empty (that would make every replay
   vacuously pass),
+- a field in the comparison scope is missing from the specification
+  state, the implementation state, or both,
 - the driver reports an error.
 
 ## License

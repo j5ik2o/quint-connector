@@ -34,14 +34,18 @@ as state.
 | Variable | Meaning |
 | -------- | ------- |
 | `mbt::actionTaken` | A JSON string naming the first named action the step executed. State 0 (the initial state) has `"init"`. |
-| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `step` action to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. |
+| `mbt::nondetPicks` | A JSON object mapping each `nondet` binding name in the `init` and `step` actions to a sum-type value (see §3.6). A binding that was not used on the branch that fired is `None`. A binding that was used is `Some(value)`. |
 
 Rules:
 
 - The action to dispatch for a step is `mbt::actionTaken` of the state
   *after* the step, i.e. the action that produced that state. State 0
   is the initial state; its action is `init` and it is not dispatched
-  as a step.
+  as a step. Its picks initialise the driver instead
+  (see `spec/replay-protocol.md` §3).
+- Every state lists the bindings of both `init` and `step`. State 0
+  has `Some` for the bindings `init` used and `None` for the bindings
+  of `step`; in later states the bindings of `init` are `None`.
 - If `mbt::actionTaken` is missing, empty, or not a string, the step is
   unreadable: fail, do not guess an action.
 - If `mbt::actionTaken` names an action the driver does not know, the
@@ -144,8 +148,9 @@ A Quint sum type is serialised as a JSON object with exactly the keys
 - Comparison is by structural equality of the decoded Quint values,
   restricted to the comparison scope: the list of field names the
   specification declares comparable (see `spec/replay-protocol.md`).
-  Fields outside the scope are not compared. The implementation's
-  internal state is never compared.
+  A field in the scope that is missing from either side, or from both,
+  fails the replay. Fields outside the scope are not compared. The
+  implementation's internal state is never compared.
 - Two values that decode differently are different, even if their
   JSON spellings look similar (for example, the integer `3` as
   `#bigint` and the string `"3"` are different values).
