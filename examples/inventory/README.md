@@ -13,6 +13,7 @@ language has its own sample that uses them:
 | Java | [`examples/java`](../java/README.md) |
 | C# | [`examples/csharp`](../csharp/README.md) |
 | TypeScript | [`examples/typescript`](../typescript/README.md) |
+| C | [`examples/c`](../c/README.md) |
 
 ## The idea
 
