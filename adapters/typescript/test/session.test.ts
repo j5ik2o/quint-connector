@@ -69,7 +69,7 @@ describe("requests out of order", () => {
   test.each([
     ["init before hello", [init(0)], "before a hello"],
     ["step before init", [HELLO, step(0, 1)], "without a trace"],
-    ["a second hello", [HELLO, HELLO], "already answered"],
+    ["a second hello", [HELLO, HELLO], "not the first request"],
     ["a step that is skipped", [HELLO, init(0), step(0, 2)], "expected step 1"],
     ["a step that is repeated", [HELLO, init(0), step(0, 1, some('{"#bigint":"1"}')), step(0, 1)], "expected step 2"],
     ["a step of another trace", [HELLO, init(0), step(1, 1)], "of trace 1"],
@@ -78,6 +78,15 @@ describe("requests out of order", () => {
     ["init after another version", ['{"op":"hello","protocol_version":2}', init(0)], "before a hello"],
   ])("%s", async (_, lines, reason) => {
     expect((await replies(lines)).at(-1)).toEqual(failure(reason));
+  });
+
+  test.each(["not json", '{"op":"hello"}', init(0)])("hello cannot follow the failure of %s", async (first) => {
+    expect(await replies([first, HELLO, init(0), SHUTDOWN])).toEqual([
+      failure(""),
+      failure("not the first request"),
+      failure("before a hello"),
+      { ok: true, exitCode: 0 },
+    ]);
   });
 
   test("after an error, the trace has ended", async () => {
