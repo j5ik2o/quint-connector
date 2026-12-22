@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -28,20 +29,33 @@ internal static class ValueText
     private static string Quote(string text)
     {
         var quoted = new StringBuilder("\"");
-        foreach (var c in text)
+        for (int i = 0, length; i < text.Length; i += length)
         {
-            quoted.Append(c switch
+            var isCharacter = Rune.DecodeFromUtf16(text.AsSpan(i), out var c, out length) == OperationStatus.Done;
+            quoted.Append(c.Value switch
             {
                 '"' => "\\\"",
                 '\\' => @"\\",
                 '\n' => "\\n",
                 '\r' => "\\r",
                 '\t' => "\\t",
-                _ when char.IsControl(c) => $"\\u{{{(int)c:x}}}",
-                _ => c.ToString(),
+                '\0' => "\\0",
+                _ when !isCharacter => $"\\u{{{(int)text[i]:x}}}",
+                _ when IsVisible(c) => c.ToString(),
+                _ => $"\\u{{{c.Value:x}}}",
             });
         }
 
         return quoted.Append('"').ToString();
     }
+
+    /// <summary>Two texts that differ only in an invisible character must not look the same.</summary>
+    private static bool IsVisible(Rune c) => c.Value == ' ' || Rune.GetUnicodeCategory(c) is not (
+        UnicodeCategory.Control
+        or UnicodeCategory.Format
+        or UnicodeCategory.LineSeparator
+        or UnicodeCategory.ParagraphSeparator
+        or UnicodeCategory.PrivateUse
+        or UnicodeCategory.SpaceSeparator
+        or UnicodeCategory.OtherNotAssigned);
 }
