@@ -239,6 +239,6 @@ These packages are not prepared. This is what each of them needs.
 
 ### Rust (crates.io)
 
-- The names `quint-connector-core` and `quint-connector-cli` were free on
-  2026-12-22. `cli` depends on `core` by path, so that dependency also needs a
-  version. A published version can be yanked, but not deleted.
+- The names `quint-connector`, `quint-connector-core`, and `quint-connector-cli`
+  were free on 2026-12-22. `cli` and the library in `adapters/rust` depend on
+  `core` by path, so that dependency also needs a version. Publish `core` first. A published version can be yanked, but not deleted.

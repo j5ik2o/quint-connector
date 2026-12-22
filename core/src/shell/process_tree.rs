@@ -190,6 +190,8 @@ fn kill_all(child: &mut dyn ChildWrapper) {
 ///
 /// On Windows they share the console and get Ctrl-C themselves.
 ///
+/// The handler stays for the life of this process. Later calls do nothing.
+///
 /// # Errors
 ///
 /// Returns an error when the signal handler cannot be installed.
@@ -199,7 +201,13 @@ pub fn kill_processes_on_signal() -> Result<()> {
     use nix::sys::signal::{killpg, Signal};
     use signal_hook::consts::{SIGINT, SIGTERM};
 
+    static INSTALLED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+    let mut installed = INSTALLED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *installed {
+      return Ok(());
+    }
     let mut signals = signal_hook::iterator::Signals::new([SIGINT, SIGTERM])?;
+    *installed = true;
     thread::spawn(move || {
       if let Some(signal) = signals.forever().next() {
         // Locked until this process ends, so that no new process starts.

@@ -10,8 +10,7 @@ publish = false
 
 # The inventory itself needs nothing from quint-connector. Only the test does.
 [dev-dependencies]
-quint-connector-core = { path = "../../core" }
-num-bigint = "0.5"
+quint-connector = { path = "../../adapters/rust" }
 
 [lints]
 workspace = true

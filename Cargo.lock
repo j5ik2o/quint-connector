@@ -71,8 +71,7 @@ dependencies = [
 name = "inventory-example"
 version = "0.1.0"
 dependencies = [
- "num-bigint",
- "quint-connector-core",
+ "quint-connector",
 ]
 
 [[package]]
@@ -157,6 +156,15 @@ dependencies = [
  "indexmap",
  "nix",
  "windows",
+]
+
+[[package]]
+name = "quint-connector"
+version = "0.1.0"
+dependencies = [
+ "num-bigint",
+ "quint-connector-core",
+ "serde_json",
 ]
 
 [[package]]

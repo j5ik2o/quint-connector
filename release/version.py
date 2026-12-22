@@ -17,7 +17,8 @@ VERSION = r"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"
 PLACES = [
     ("core/Cargo.toml", r'(?m)^version = "{}"'),
     ("cli/Cargo.toml", r'(?m)^version = "{}"'),
-    ("Cargo.lock", r'name = "quint-connector-\w+"\nversion = "{}"'),
+    ("adapters/rust/Cargo.toml", r'(?m)^version = "{}"'),
+    ("Cargo.lock", r'name = "quint-connector(?:-\w+)?"\nversion = "{}"'),
     ("adapters/java/build.gradle.kts", r'\n  version = "{}"'),
     ("adapters/java/README.md", r"quint-connector-junit:{}"),
     ("examples/java/build.gradle.kts", r"quint-connector-junit:{}"),

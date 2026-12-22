@@ -27,16 +27,18 @@ mod args;
 mod report;
 
 use args::{Args, Options};
-use quint_connector_core::domain::seed::{resolve_seed, validate_seed};
-use quint_connector_core::shell::quint::{generate_traces, GenerateTracesArgs, PINNED_QUINT_VERSION};
+use quint_connector_core::domain::seed::{seed_suffix, validate_seed};
+use quint_connector_core::shell::quint::{GenerateTracesArgs, PINNED_QUINT_VERSION};
 use quint_connector_core::shell::sidecar::{replay_traces, RunFailure, SidecarOptions};
-use quint_connector_core::shell::{find_trace_files, kill_processes_on_signal, read_traces, ReadTracesError};
+use quint_connector_core::shell::{
+  find_trace_files, kill_processes_on_signal, new_traces, read_traces, seed_of_new_run, ReadTracesError,
+};
 use quint_connector_core::{ItfTrace, ReplayOutcome};
 use std::fmt::Display;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 const DEFAULT_INIT_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_STEP_TIMEOUT_MS: u64 = 10_000;
@@ -100,10 +102,6 @@ struct Passed {
   seed: Option<String>,
 }
 
-fn nanos_since_epoch() -> u128 {
-  SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
-}
-
 fn sidecar_options(args: &Args) -> Result<SidecarOptions, String> {
   Ok(SidecarOptions {
     command: args.require("driver-cmd")?.parse()?,
@@ -136,12 +134,8 @@ fn run_command(args: &Args) -> Result<Passed, Failure> {
   let max_samples = args.integer("max-samples", 0, 10).map_err(Failure::Usage)?;
   let max_steps = args.integer("max-steps", 0, 10).map_err(Failure::Usage)?;
   let n_traces = args.integer("n-traces", 1, 10).map_err(Failure::Usage)?;
-  let generated = format!("0x{:x}", nanos_since_epoch());
-  let seed = resolve_seed(args.get("seed"), std::env::var("QUINT_SEED").ok().as_deref(), &generated)
-    .map_err(|e| Failure::Usage(format!("invalid seed: {e}")))?;
-
-  let out_dir = std::env::temp_dir().join(format!("quint-connector-{}-{:x}", std::process::id(), nanos_since_epoch()));
-  let files = generate_traces(&GenerateTracesArgs {
+  let seed = seed_of_new_run(args.get("seed")).map_err(|e| Failure::Usage(format!("invalid seed: {e}")))?;
+  let traces = new_traces(&GenerateTracesArgs {
     quint_bin: args.get("quint").unwrap_or("quint"),
     spec_path: &spec,
     main_module,
@@ -149,21 +143,8 @@ fn run_command(args: &Args) -> Result<Passed, Failure> {
     max_samples,
     max_steps,
     n_traces,
-    out_dir: &out_dir,
   });
-  let traces = files.map(|files| read_traces(&files));
-  remove_generated(&out_dir);
-  let traces = traces.map_err(|e| Failure::Stopped(format!("{e} (seed {seed})")))?;
   replay(traces, &options, Some(seed))
-}
-
-/// The seed reproduces the traces, so they are not kept.
-fn remove_generated(out_dir: &Path) {
-  if out_dir.exists() {
-    if let Err(e) = std::fs::remove_dir_all(out_dir) {
-      eprintln!("quint-connector: cannot remove {}: {e}", out_dir.display());
-    }
-  }
 }
 
 fn replay_file_command(args: &Args) -> Result<Passed, Failure> {
@@ -210,10 +191,6 @@ fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool)
       | Err(e) => eprintln!("quint-connector: cannot write the report: {}", e.0),
     }
   }
-}
-
-fn seed_suffix(seed: Option<&str>) -> String {
-  seed.map(|seed| format!(" (seed {seed})")).unwrap_or_default()
 }
 
 fn main() -> ExitCode {

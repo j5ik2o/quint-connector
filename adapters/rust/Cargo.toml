@@ -1,0 +1,18 @@
+[package]
+name = "quint-connector"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+license = "Apache-2.0 OR MIT"
+description = "Check Rust code against a Quint specification from cargo test"
+repository = "https://github.com/j5ik2o/quint-connector"
+
+[dependencies]
+quint-connector-core = { path = "../../core" }
+num-bigint = "0.5"
+
+[dev-dependencies]
+serde_json = "1"
+
+[lints]
+workspace = true
