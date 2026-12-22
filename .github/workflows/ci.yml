@@ -71,6 +71,37 @@ jobs:
           cargo install --path cli --locked
           quint-connector replay-file --trace spec/conformance/counter_0.itf.json
 
+  java:
+    name: Java adapter (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ["17", "25"]
+    defaults:
+      run:
+        working-directory: adapters/java
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: gradle
+      - name: Verify the Gradle wrapper
+        run: |
+          # The wrapper itself verifies the distribution (distributionSha256Sum).
+          url=$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | tr -d '\\')
+          [[ "$url" =~ ^https://services\.gradle\.org/distributions/gradle-[0-9.]+-bin\.zip$ ]]
+          sum=$(curl --fail --silent --show-error --location --proto '=https' "${url%-bin.zip}-wrapper.jar.sha256")
+          echo "$sum  gradle/wrapper/gradle-wrapper.jar" | sha256sum --check --strict
+      - run: ./gradlew check
+
   csharp:
     name: C# adapter (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

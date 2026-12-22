@@ -4,6 +4,7 @@ Thin per-language adapters for quint-connector.
 
 | Language | Directory |
 | -------- | --------- |
+| Java | [`java/`](java/README.md) |
 | C# | [`csharp/`](csharp/README.md) |
 
 Phase 2 adds Java and C# adapters. Phase 3 adds C, Flutter, and
