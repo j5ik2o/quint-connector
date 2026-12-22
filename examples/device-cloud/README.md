@@ -213,4 +213,6 @@ it.
 - There is one meter, and the server keeps its state in memory.
 - The specification says what happens when messages arrive. It does not promise
   that a report arrives in the end, because the network can lose every message.
+- Both components read only the plain spelling of a message, which is the one
+  that they write. A JSON Schema cannot tell `1` from `1.0`, so it accepts both.
 - A trace has whole seconds only.

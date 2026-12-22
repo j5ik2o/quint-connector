@@ -38,6 +38,7 @@ class MessageSchemaTest {
         "{}",
         "{\"type\":\"report\",\"sequence\":1}",
         "{\"type\":\"report\",\"sequence\":0,\"units\":1}",
+        "{\"type\":\"report\",\"sequence\":9007199254740992,\"units\":1}",
         "{\"type\":\"report\",\"sequence\":1,\"units\":0}",
         "{\"type\":\"report\",\"sequence\":1,\"units\":1001}",
         "{\"type\":\"report\",\"sequence\":1,\"units\":\"1\"}",

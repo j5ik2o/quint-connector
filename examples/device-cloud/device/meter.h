@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #define METER_MAX_UNITS 1000
+#define METER_MAX_SEQUENCE INT64_C(9007199254740991)
 #define METER_ACK_TIMEOUT_SECONDS 2
 #define METER_RETRY_DELAY_SECONDS 1
 
@@ -35,8 +36,8 @@ typedef enum {
 
 void meter_start(meter *m);
 
-// Refused while a report is unacknowledged, while the meter is disconnected, and
-// for units outside 1 to METER_MAX_UNITS.
+// Refused while a report is unacknowledged, while the meter is disconnected, for
+// units outside 1 to METER_MAX_UNITS, and after report METER_MAX_SEQUENCE.
 meter_request meter_measured(meter *m, int64_t units);
 void meter_acknowledged(meter *m, int64_t sequence);
 meter_request meter_connected(meter *m);

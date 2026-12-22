@@ -14,9 +14,13 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>This is ordinary server code. It does not know that a Quint specification exists. {@code
  * MeteringDriver} in the test sources connects the two.
+ *
+ * <p>It keeps the state of one connection and is not safe for use by several threads.
  */
 public class MeterServer {
   private static final int MAX_UNITS = 1000;
+  /** The largest integer that every JSON library can read exactly. */
+  private static final long MAX_SEQUENCE = 9_007_199_254_740_991L;
 
   private static final JsonMapper JSON =
       JsonMapper.builder()
@@ -96,6 +100,7 @@ public class MeterServer {
     if (report == null
         || !"report".equals(report.type())
         || report.sequence() < 1
+        || report.sequence() > MAX_SEQUENCE
         || report.units() < 1
         || report.units() > MAX_UNITS) {
       throw new IllegalArgumentException("not a valid report: " + message);

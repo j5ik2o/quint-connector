@@ -21,7 +21,8 @@ void meter_start(meter *m) {
 }
 
 meter_request meter_measured(meter *m, int64_t units) {
-  if (!m->connected || m->pending_units != 0 || units < 1 || units > METER_MAX_UNITS) {
+  if (!m->connected || m->pending_units != 0 || m->sequence == METER_MAX_SEQUENCE || units < 1 ||
+      units > METER_MAX_UNITS) {
     return METER_REFUSED;
   }
   m->sequence += 1;
