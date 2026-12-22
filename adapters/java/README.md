@@ -59,8 +59,8 @@ is a complete example that uses every value type and a pick in `init`.
 
 `init` runs once for each trace. Keep the implementation in fields of the
 driver, and create it in the constructor. Then nothing can remain from the
-trace before. The library fails the run if `init` returns the previous
-driver again. It cannot see static fields, files, or databases, so reset
+trace before. The library fails the run if `init` returns a driver
+that it returned before. It cannot see static fields, files, or databases, so reset
 those in `init`.
 
 If the driver holds resources, release them in `close()`. The library calls

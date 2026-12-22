@@ -12,6 +12,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -111,6 +112,11 @@ class DriverProcessTest {
   void aDriverThatIsUsedForTwoTracesIsAnError() {
     Steps shared = new Steps();
     assertError(serve(picks -> shared, HELLO, INIT, INIT).last());
+
+    Iterator<Steps> drivers = List.of(shared, new Steps(), shared).iterator();
+    Result result = serve(picks -> drivers.next(), HELLO, INIT, INIT, INIT);
+    assertEquals(total(0), result.replies().get(2));
+    assertError(result.last());
   }
 
   @Test

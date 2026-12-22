@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 package io.github.j5ik2o.quint.connector;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +11,8 @@ import java.util.Map;
 final class Session {
   private final DriverConfig config;
   private final DriverFactory factory;
+  // Weak, so that the implementations of finished traces can be collected.
+  private final List<WeakReference<Driver>> usedDrivers = new ArrayList<>();
 
   private boolean greeted;
   private Trace trace;
@@ -52,12 +56,12 @@ final class Session {
     if (!greeted) {
       throw new IllegalStateException("init before hello");
     }
-    Driver previous = trace == null ? null : trace.driver();
     close();
     Driver driver = factory.init(request.picks());
-    if (driver == null || driver == previous) {
+    if (driver == null || usedDrivers.stream().anyMatch(used -> used.refersTo(driver))) {
       throw new IllegalStateException("init must create a new driver for every trace");
     }
+    usedDrivers.add(new WeakReference<>(driver));
     trace = new Trace(driver, request.traceIndex(), 1);
     return state(driver);
   }
