@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -161,6 +161,33 @@ test("a cancelled replay stops the driver", async () => {
   const text = log.mock.calls.join("\n");
   log.mockRestore();
   expect(text).toContain("the driver hangs");
+  await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 5000);
+  rmSync(directory, { recursive: true });
+});
+
+test("a cancelled run stops Quint and leaves no file", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "quint-connector-test-"));
+  const spec = join(directory, "s.qnt");
+  writeFileSync(spec, "");
+  const temporary = join(directory, "temporary");
+  mkdirSync(temporary);
+  for (const name of ["TMPDIR", "TMP", "TEMP"]) {
+    vi.stubEnv(name, temporary);
+  }
+  let quint = driverFile("hanging-quint.js");
+  if (process.platform === "win32") {
+    const command = join(directory, "quint.cmd");
+    writeFileSync(command, `@"${process.execPath}" "${quint}" %*\r\n`);
+    quint = command;
+  }
+  const cancel = new AbortController();
+  const outcome = expect(run(COUNTER, spec, "main", { quint, signal: cancel.signal })).rejects.toThrow("enough");
+  const pid = await vi.waitFor(() => Number(readFileSync(`${spec}.pid`, "utf8")), 20_000);
+  // The output of the program, and the traces.
+  expect(readdirSync(temporary)).toHaveLength(2);
+  cancel.abort(new Error("enough"));
+  await outcome;
+  expect(readdirSync(temporary)).toEqual([]);
   await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow("ESRCH"), 5000);
   rmSync(directory, { recursive: true });
 });

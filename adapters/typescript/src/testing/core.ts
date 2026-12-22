@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { closeSync, mkdtempSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ReplayFailedError } from "./replay-failed-error.ts";
@@ -102,10 +102,30 @@ function stopWithThisProcess(core: ChildProcess, directory: string): ChildProces
   return watcher;
 }
 
+/**
+ * Removes the traces that Quint was generating for a core that was just killed. The core names their directory after its
+ * process ID. Call this before the exit event of the core, because the system can reuse the ID after it.
+ */
+function removeTracesOf(corePid: number): void {
+  try {
+    // The core looks at TMP first, but tmpdir() at TEMP.
+    const temporary = process.env.TMP || tmpdir();
+    for (const name of readdirSync(temporary)) {
+      if (name.startsWith(`quint-connector-${corePid}-`)) {
+        // Windows can need a moment to close the files of a killed process.
+        rmSync(join(temporary, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }
+  } catch (error) {
+    console.error(`quint-connector: cannot remove the generated traces: ${(error as Error).message}`);
+  }
+}
+
 function stopCore(core: ChildProcess): void {
   if (process.platform === "win32" && core.pid !== undefined) {
     // Windows has no signal that lets the core stop Quint and the driver itself.
     spawnSync("taskkill", ["/pid", String(core.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
+    removeTracesOf(core.pid);
   } else {
     // The core kills Quint, the driver, and their children, and then ends.
     core.kill("SIGTERM");
