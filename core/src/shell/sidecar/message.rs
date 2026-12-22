@@ -1,7 +1,7 @@
 //! The messages of `spec/sidecar-protocol.md` §3.
 
 use crate::domain::{
-  itf::{decode_fields, encode_fields},
+  itf::{decode_fields, encode_fields, ItfError},
   json::parse_json,
   replay::{Config, Step},
   value::QuintValue,
@@ -17,18 +17,18 @@ pub fn hello() -> Json {
   json!({"op": "hello", "protocol_version": PROTOCOL_VERSION})
 }
 
-pub fn init(trace_index: usize, picks: &BTreeMap<String, QuintValue>) -> Json {
-  json!({"op": "init", "trace_index": trace_index, "picks": encode_fields(picks)})
+pub fn init(trace_index: usize, picks: &BTreeMap<String, QuintValue>) -> Result<Json, ItfError> {
+  Ok(json!({"op": "init", "trace_index": trace_index, "picks": encode_fields(picks)?}))
 }
 
-pub fn step(trace_index: usize, step: &Step) -> Json {
-  json!({
+pub fn step(trace_index: usize, step: &Step) -> Result<Json, ItfError> {
+  Ok(json!({
     "op": "step",
     "trace_index": trace_index,
     "step_index": step.index,
     "action": step.action,
-    "picks": encode_fields(&step.picks),
-  })
+    "picks": encode_fields(&step.picks)?,
+  }))
 }
 
 pub fn shutdown() -> Json {

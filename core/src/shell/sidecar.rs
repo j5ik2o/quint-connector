@@ -171,14 +171,14 @@ impl Driver for SidecarDriver<'_, '_> {
 
   fn init(&mut self, picks: &BTreeMap<String, QuintValue>) -> Result<(), String> {
     let deadline = Deadline::after(self.session.options.init_timeout);
-    let request = message::init(self.trace_index, picks);
+    let request = message::init(self.trace_index, picks).map_err(|e| e.0)?;
     self.state = self.session.request(&request, &deadline, message::decode_state)?;
     Ok(())
   }
 
   fn step(&mut self, step: &Step) -> Result<(), String> {
     let deadline = Deadline::after(self.session.options.step_timeout);
-    let request = message::step(self.trace_index, step);
+    let request = message::step(self.trace_index, step).map_err(|e| e.0)?;
     self.state = self.session.request(&request, &deadline, message::decode_state)?;
     Ok(())
   }

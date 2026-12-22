@@ -86,6 +86,12 @@ jobs:
           quint test --backend typescript spec/conformance/counter.qnt
           quint typecheck spec/conformance/values/values.qnt
           quint test --backend typescript spec/conformance/values/values.qnt
+          quint typecheck core/tests/itf/tag_fields.qnt
+      - name: Check that Quint still writes the committed records with a field named tag
+        run: |
+          quint run --backend typescript --mbt --seed 0x51ab --max-samples 1 --max-steps 1 --n-traces 1 \
+            --verbosity 1 --out-itf "$RUNNER_TEMP/tag_fields.itf.json" core/tests/itf/tag_fields.qnt
+          jq -S .states "$RUNNER_TEMP/tag_fields.itf.json" | diff - <(jq -S .states core/tests/itf/tag_fields.itf.json)
       - name: Check the inventory sample specification and traces
         run: examples/inventory/check.sh
       - name: Build the CLI

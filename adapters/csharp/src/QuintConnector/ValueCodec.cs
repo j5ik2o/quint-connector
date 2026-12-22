@@ -70,13 +70,15 @@ internal static class ValueCodec
             };
         }
 
-        if (members.TryGetValue("tag", out var tag))
+        if (members.Count == 2
+            && members.TryGetValue("tag", out var tag)
+            && tag.ValueKind == JsonValueKind.String
+            && members.TryGetValue("value", out var value))
         {
-            return members.Count == 2 && members.TryGetValue("value", out var value)
-                ? new QuintVariant(ReadString(tag, "tag"), Read(value))
-                : throw new QuintValueException("a value with the key 'tag' must have exactly the keys 'tag' and 'value'");
+            return new QuintVariant(ReadString(tag, "tag"), Read(value));
         }
 
+        // Every other object is a record, also when it has a field `tag`.
         return new QuintRecord([.. members.Select(member => (member.Key, Read(member.Value)))]);
     }
 
@@ -131,9 +133,13 @@ internal static class ValueCodec
                 WriteTagged(json, "#map", map.Entries, WriteEntry);
                 break;
             case QuintRecord record:
-                if (record.Fields.ContainsKey("tag"))
+                if (record.Fields.Count == 2
+                    && record.Fields.TryGetValue("tag", out var tag)
+                    && tag is QuintString
+                    && record.Fields.ContainsKey("value"))
                 {
-                    throw new QuintValueException("a record must not have a field with the name 'tag'");
+                    throw new QuintValueException(
+                        "a record with exactly the fields 'tag' (a string) and 'value' has the same JSON as a variant");
                 }
 
                 WriteFields(json, record);
@@ -151,7 +157,7 @@ internal static class ValueCodec
         }
     }
 
-    /// <summary>Writes a state, or a record. Unlike a record, a state can have a variable with the name <c>tag</c>.</summary>
+    /// <summary>Writes a state, or a record that does not look like a variant. A state is never a variant.</summary>
     public static void WriteFields(Utf8JsonWriter json, QuintRecord record)
     {
         json.WriteStartObject();
