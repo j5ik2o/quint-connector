@@ -498,3 +498,71 @@ jobs:
           npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
           cmake -DQUINT_CONNECTOR_TEST_QUINT=ON build
           ctest --test-dir build -R new_traces --output-on-failure --no-tests=error
+
+  go:
+    name: Go adapter (${{ matrix.os }}, Go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest version that the library supports, as in go.mod.
+          - os: ubuntu-latest
+            go: "1.23"
+          - os: ubuntu-latest
+            go: "1.27"
+          - os: macos-latest
+            go: "1.27"
+          - os: windows-latest
+            go: "1.27"
+    defaults:
+      run:
+        shell: bash
+        working-directory: adapters/go
+    env:
+      # Go must not replace the version of the matrix, and the modules have no dependencies to download.
+      GOTOOLCHAIN: local
+      GOPROXY: "off"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          # The cache needs a go.sum file, which a module without dependencies does not have.
+          cache: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Put the CLI of this repository on PATH
+        run: |
+          if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
+          cargo build --locked --package quint-connector-cli --bins
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+      - name: Check the format and the code
+        run: |
+          go version
+          for module in . ../../examples/go; do
+            cd "$GITHUB_WORKSPACE/adapters/go/$module"
+            files=$(gofmt -l .)
+            if [ -n "$files" ]; then echo "gofmt must format: $files" >&2; exit 1; fi
+            go vet ./...
+          done
+      # Linux has other system calls on this processor.
+      - run: go vet ./...
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+      - run: go test -race -count=1 ./...
+      - name: Test the sample
+        working-directory: examples/go
+        run: go test -race -count=1 -v ./...
+      # Last, because the steps above must work without Quint.
+      - name: Generate new traces and replay them
+        if: runner.os == 'Linux'
+        run: |
+          npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
+          go test -race -count=1 -tags quint -run NewTraces -v ./...

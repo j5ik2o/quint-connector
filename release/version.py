@@ -33,6 +33,9 @@ PLACES = [
     ("examples/typescript/package-lock.json", r'"name": "@j5ik2o/quint-connector",\s+"version": "{}"'),
     ("examples/typescript/README.md", r"j5ik2o-quint-connector-{}\.tgz"),
     ("adapters/flutter/pubspec.yaml", r"(?m)^version: {}$"),
+    ("adapters/go/quint/quint.go", r'\nconst version = "{}"'),
+    ("adapters/go/README.md", r"adapters/go@v{}"),
+    ("examples/go/go.mod", r"quint-connector/adapters/go v{}"),
     ("examples/flutter/pubspec.lock", r'path: "../../adapters/flutter"\n\s+relative: true\n\s+source: path\n\s+version: "{}"'),
 ]
 
