@@ -1,0 +1,114 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+early_access: false
+enable_free_tier: true
+tone_instructions: >-
+  Review concisely and concretely in English. Prioritize Quint as the behaviour master, quint-connect for new MBT code, fail-closed replay, and the Apache-2.0 OR MIT license. Skip rustfmt/clippy/aislop nits.
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  high_level_summary_placeholder: "@coderabbitai summary"
+  review_status: true
+  commit_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  poem: false
+  abort_on_close: true
+  auto_review:
+    enabled: true
+    drafts: true
+    auto_incremental_review: true
+    base_branches:
+      - main
+  finishing_touches:
+    docstrings:
+      enabled: false
+    unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+  labeling_instructions: []
+  path_filters:
+    - "!Cargo.lock"
+    - "!target/**"
+    - "!_apalache-out/**"
+    - "!.claude/**"
+    - "!.codex*/**"
+    - "!.gemini/**"
+    - "!.cursor/**"
+    - "!.opencode/**"
+    - "!.kiro/**"
+    - "!openspec/**"
+  path_instructions:
+    - path: "**/*.md"
+      instructions: |-
+        - Enforce the Markdown language convention: `*.md` files must be written in English by default, and Japanese translations must live in `*.ja.md` counterparts.
+        - Verify that PR titles, PR bodies, comments, review thread replies, and commit messages are 100% English, and that commit messages follow Conventional Commits (`type(scope): subject`).
+    - path: "**/src/**/*.rs"
+      instructions: |-
+        - Verify that new model-based testing code reuses official quint-connect (`Driver`, `State`, `Step`, `#[quint_run]`) and never reimplements its ITF reading or replay loop.
+        - The existing custom replay core is being replaced by quint-connect; do not extend it, and do not add new ITF decoding or replay logic outside quint-connect.
+        - Verify that replay decisions are fail-closed: any divergence between the specification state and the implementation state must fail the test, never be ignored or downgraded.
+        - Enforce error-representation discipline: panic on unrecoverable programmer bugs or invariant violations, return `Result` for recoverable errors, and use `Option` for nullable absence of values.
+        - Check for `Arc` reference cycles, dropping external objects while holding locks, and executing callbacks while holding locks.
+    - path: "spec/**/*.qnt"
+      instructions: |-
+        - Verify that state transitions and invariants match the documented behaviour in `spec/itf.md` and `spec/replay-protocol.md`.
+        - Verify that invariants and negative controls (a broken implementation failing with the first diverging step) are defined.
+    - path: "**/*_mbt*.rs"
+      instructions: |-
+        - Verify that negative-control tests assert the first diverging step/action and the expected vs. actual model state rather than only checking `is_err()`.
+        - Verify that Quint trace replays execute on the real driver path, not only on stubs.
+    - path: "**/*_replay*.rs"
+      instructions: |-
+        - Verify that negative-control tests assert the first diverging step/action and the expected vs. actual model state rather than only checking `is_err()`.
+        - Verify that Quint trace replays execute on the real driver path, not only on stubs.
+    - path: ".github/workflows/**"
+      instructions: |-
+        - For bot-triggered events (`issue_comment`, `pull_request_review`, `pull_request_review_comment`), verify that `concurrency.group` includes the PR number.
+        - Verify least-privilege permissions on every job.
+    - path: "**/*.{rs,qnt}"
+      instructions: |-
+        - Flag as an "origin-check candidate" any sign of copied GPL/LGPL/AGPL code. Do not assert infringement as fact; ask the author to cite the source.
+    - path: "**/{Cargo.toml,Cargo.lock}"
+      instructions: |-
+        - In diffs adding or bumping dependencies, verify crate licenses and flag any dependency licensed exclusively under GPL, LGPL, or AGPL (without an approved `OR` alternative). This project is licensed Apache-2.0 OR MIT.
+  tools:
+    clippy:
+      enabled: false
+    gitleaks:
+      enabled: true
+    ast-grep:
+      essential_rules: true
+    ruff:
+      enabled: true
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    shellcheck:
+      enabled: true
+
+knowledge_base:
+  opt_out: false
+  learnings:
+    scope: auto
+  issues:
+    scope: auto
+  pull_requests:
+    scope: auto
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "README.md"
+      - files: "spec/*.md"
+        applyTo: "**/*"
+
+chat:
+  auto_reply: true

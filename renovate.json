@@ -1,6 +1,81 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabled": true,
   "extends": [
-    "config:recommended"
-  ]
+    "config:recommended",
+    ":semanticCommitTypeAll(chore)",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**",
+    "**/__tests__/**",
+    "**/test/**",
+    "**/tests/**",
+    "**/__fixtures__/**"
+  ],
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "Hold @informalsystems/quint: the pinned version in QUINT_VERSION is deliberate, and quint-connector run refuses any other version, so bump it by hand together with the conformance traces",
+      "enabled": false,
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "@informalsystems/quint"
+      ]
+    },
+    {
+      "description": "Do not bump internal quint-connector workspace crates independently",
+      "enabled": false,
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "/^quint-connector-/"
+      ]
+    },
+    {
+      "description": "Isolate GitHub Actions updates into their own group (40-char digest pinning via helpers:pinGitHubActionDigests)",
+      "groupName": "github-actions",
+      "matchManagers": [
+        "github-actions"
+      ]
+    },
+    {
+      "description": "Group Cargo minor and patch updates",
+      "groupName": "cargo minor and patch dependencies",
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    },
+    {
+      "description": "Group npm minor and patch updates",
+      "groupName": "npm minor and patch dependencies",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ]
+    }
+  ],
+  "prConcurrentLimit": 2,
+  "schedule": [
+    "before 6am on Monday"
+  ],
+  "semanticCommitScope": "deps",
+  "semanticCommitType": "chore",
+  "semanticCommits": "enabled",
+  "timezone": "Asia/Tokyo",
+  "automerge": true,
+  "platformAutomerge": true
 }

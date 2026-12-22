@@ -1,0 +1,54 @@
+# =============================
+# Rustfmt best practices (nightly, updated for 2025)
+# =============================
+
+unstable_features = true
+edition = "2021"
+
+# --- Basic settings ---
+max_width = 120
+tab_spaces = 2
+newline_style = "Unix"
+indent_style = "Block"
+use_small_heuristics = "Max"
+blank_lines_upper_bound = 1
+
+# --- Comment formatting ---
+normalize_comments = true
+wrap_comments = true
+format_code_in_doc_comments = true
+comment_width = 100
+
+# --- Brace style ---
+brace_style = "PreferSameLine"
+control_brace_style = "AlwaysSameLine"
+
+# --- Import formatting ---
+reorder_imports = true
+imports_granularity = "Crate"
+group_imports = "StdExternalCrate"
+imports_indent = "Block"
+imports_layout = "Mixed"
+
+# --- impl and mod ordering (nightly only) ---
+reorder_impl_items = true
+reorder_modules = true
+
+# --- Functions and expressions ---
+combine_control_expr = false
+fn_params_layout = "Tall"          # Use the updated key name.
+match_block_trailing_comma = true
+match_arm_leading_pipes = "Always"
+
+# --- Readability and stable diffs ---
+where_single_line = false
+struct_field_align_threshold = 20
+enum_discrim_align_threshold = 20
+space_after_colon = true
+space_before_colon = false
+spaces_around_ranges = false
+trailing_comma = "Vertical"
+trailing_semicolon = true
+
+# --- Experimental settings ---
+overflow_delimited_expr = true

@@ -11,7 +11,5 @@ pub mod seed;
 pub mod value;
 
 pub use itf::{parse_trace, ItfState, ItfTrace};
-pub use replay::{
-    replay_trace, Config, Divergence, Driver, ReplayError, ReplayOutcome, State, Step,
-};
+pub use replay::{replay_trace, Config, Divergence, Driver, ReplayError, ReplayOutcome, State, Step};
 pub use value::QuintValue;

@@ -26,119 +26,103 @@ use std::collections::BTreeSet;
 /// The implementation under test: a plain counter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counter {
-    pub count: BigInt,
+  pub count: BigInt,
 }
 
 impl Counter {
-    pub fn new() -> Self {
-        Self::default()
-    }
+  pub fn new() -> Self {
+    Self::default()
+  }
 }
 
 /// The observable state of the counter, as compared with the spec.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CounterState {
-    pub count: BigInt,
+  pub count: BigInt,
 }
 
 impl State<CounterDriver> for CounterState {
-    fn from_driver(driver: &CounterDriver) -> Result<Self, String> {
-        Ok(CounterState {
-            count: driver.counter.count.clone(),
-        })
-    }
+  fn from_driver(driver: &CounterDriver) -> Result<Self, String> {
+    Ok(CounterState { count: driver.counter.count.clone() })
+  }
 
-    fn from_spec(value: &QuintValue) -> Result<Self, String> {
-        let count = value
-            .field("count")
-            .ok_or_else(|| "specification state has no \"count\" field".to_string())?
-            .as_int()
-            .map_err(|e| format!("specification \"count\" is not an integer: {e}"))?;
-        Ok(CounterState {
-            count: count.clone(),
-        })
-    }
+  fn from_spec(value: &QuintValue) -> Result<Self, String> {
+    let count = value
+      .field("count")
+      .ok_or_else(|| "specification state has no \"count\" field".to_string())?
+      .as_int()
+      .map_err(|e| format!("specification \"count\" is not an integer: {e}"))?;
+    Ok(CounterState { count: count.clone() })
+  }
 
-    fn field(&self, name: &str) -> Option<QuintValue> {
-        match name {
-            "count" => Some(QuintValue::Int(self.count.clone())),
-            _ => None,
-        }
+  fn field(&self, name: &str) -> Option<QuintValue> {
+    match name {
+      | "count" => Some(QuintValue::Int(self.count.clone())),
+      | _ => None,
     }
+  }
 }
 
 /// The driver for the counter example.
 #[derive(Clone, Debug, Default)]
 pub struct CounterDriver {
-    pub counter: Counter,
-    /// When true, `Increment` adds one too many (the negative
-    /// control). Default is false: the correct driver.
-    pub faulty: bool,
+  pub counter: Counter,
+  /// When true, `Increment` adds one too many (the negative
+  /// control). Default is false: the correct driver.
+  pub faulty: bool,
 }
 
 impl CounterDriver {
-    pub fn new() -> Self {
-        Self::default()
-    }
+  pub fn new() -> Self {
+    Self::default()
+  }
 
-    /// The deliberately broken driver (negative control).
-    pub fn faulty() -> Self {
-        Self {
-            counter: Counter::new(),
-            faulty: true,
-        }
-    }
+  /// The deliberately broken driver (negative control).
+  pub fn faulty() -> Self {
+    Self { counter: Counter::new(), faulty: true }
+  }
 
-    /// The config for the counter: compare `count`, know the three
-    /// actions of `spec/counter.qnt`.
-    pub fn config() -> Config {
-        Config {
-            compare_fields: vec!["count".to_string()],
-            known_actions: ["init", "Increment", "Decrement"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect::<BTreeSet<_>>(),
-        }
+  /// The config for the counter: compare `count`, know the three
+  /// actions of `spec/counter.qnt`.
+  pub fn config() -> Config {
+    Config {
+      compare_fields: vec!["count".to_string()],
+      known_actions: ["init", "Increment", "Decrement"].iter().map(|s| s.to_string()).collect::<BTreeSet<_>>(),
     }
+  }
 
-    fn amount_of(step: &Step) -> Result<BigInt, String> {
-        let pick = step
-            .picks
-            .get("amount")
-            .ok_or_else(|| "step has no \"amount\" nondet pick".to_string())?;
-        match pick.as_option() {
-            Ok(Some(value)) => value
-                .as_int()
-                .map(|n| n.clone())
-                .map_err(|e| format!("\"amount\" pick is not an integer: {e}")),
-            Ok(None) => Err("step has amount = None, but the action needs an amount".to_string()),
-            Err(e) => Err(format!("\"amount\" pick is not an Option: {e}")),
-        }
+  fn amount_of(step: &Step) -> Result<BigInt, String> {
+    let pick = step.picks.get("amount").ok_or_else(|| "step has no \"amount\" nondet pick".to_string())?;
+    match pick.as_option() {
+      | Ok(Some(value)) => value.as_int().cloned().map_err(|e| format!("\"amount\" pick is not an integer: {e}")),
+      | Ok(None) => Err("step has amount = None, but the action needs an amount".to_string()),
+      | Err(e) => Err(format!("\"amount\" pick is not an Option: {e}")),
     }
+  }
 }
 
 impl Driver for CounterDriver {
-    type State = CounterState;
+  type State = CounterState;
 
-    fn init(&mut self) -> Result<(), String> {
-        self.counter.count = BigInt::from(0);
+  fn init(&mut self) -> Result<(), String> {
+    self.counter.count = BigInt::from(0);
+    Ok(())
+  }
+
+  fn step(&mut self, step: &Step) -> Result<(), String> {
+    match step.action.as_str() {
+      | "Increment" => {
+        let amount = Self::amount_of(step)?;
+        let add = if self.faulty { amount + 1 } else { amount };
+        self.counter.count += add;
         Ok(())
+      },
+      | "Decrement" => {
+        let amount = Self::amount_of(step)?;
+        self.counter.count -= amount;
+        Ok(())
+      },
+      | other => Err(format!("counter driver does not know action {other:?}")),
     }
-
-    fn step(&mut self, step: &Step) -> Result<(), String> {
-        match step.action.as_str() {
-            "Increment" => {
-                let amount = Self::amount_of(step)?;
-                let add = if self.faulty { amount + 1 } else { amount };
-                self.counter.count += add;
-                Ok(())
-            }
-            "Decrement" => {
-                let amount = Self::amount_of(step)?;
-                self.counter.count -= amount;
-                Ok(())
-            }
-            other => Err(format!("counter driver does not know action {other:?}")),
-        }
-    }
+  }
 }

@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+name: Security
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+jobs:
+  # Trivy scans the whole tree; both scans run on one runner, and the
+  # secrets scan runs even when the vulnerability scan fails.
+  trivy:
+    name: Trivy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Scan vulnerabilities
+        id: vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.1
+          scan-type: fs
+          scan-ref: .
+          trivy-config: .trivy/config.yaml
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          format: json
+          output: ${{ runner.temp }}/trivy-vulnerabilities.json
+          cache: true
+          cache-dir: ${{ runner.temp }}/trivy-cache
+          exit-code: '0'
+      - name: Scan secrets
+        id: secrets
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.76.1
+          scan-type: fs
+          scan-ref: .
+          trivy-config: .trivy/config.yaml
+          scanners: secret
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          format: json
+          output: ${{ runner.temp }}/trivy-secrets.json
+          cache: false
+          cache-dir: ${{ runner.temp }}/trivy-cache
+          exit-code: '0'
+      - name: Summarize scans
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          VULNERABILITIES_OUTCOME: ${{ steps.vulnerabilities.outcome }}
+          SECRETS_OUTCOME: ${{ steps.secrets.outcome }}
+        run: |
+          trap 'rm -f "$RUNNER_TEMP"/trivy-vulnerabilities.json "$RUNNER_TEMP"/trivy-secrets.json' EXIT
+          failed=0
+          for scan in vulnerabilities secrets; do
+            report="$RUNNER_TEMP/trivy-$scan.json"
+            outcome_var="${scan^^}_OUTCOME"
+            printf '## Trivy (%s)\n\n' "$scan" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "${!outcome_var}" != success ]]; then
+              printf 'Trivy failed before completing the scan.\n\n' | tee -a "$GITHUB_STEP_SUMMARY"
+              failed=1
+              continue
+            fi
+
+            # Report only IDs and counts. The JSON may contain secret values.
+            if ! findings=$(jq -r '
+              [.Results[]? | .Vulnerabilities[]?.VulnerabilityID, .Misconfigurations[]?.ID, .Secrets[]?.RuleID]
+              | group_by(.) | map("- `\(.[0])` (\(length))") | join("\n")
+            ' "$report" 2>/dev/null); then
+              printf 'Could not read the Trivy report.\n\n' | tee -a "$GITHUB_STEP_SUMMARY"
+              failed=1
+              continue
+            fi
+
+            if [[ -n "$findings" ]]; then
+              printf 'Trivy found issues (ID and count)\n\n%s\n\n' "$findings" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "::error::Trivy ($scan) found issues. See the job summary for rule IDs and counts."
+              failed=1
+              continue
+            fi
+            printf 'Trivy finished with 0 findings.\n\n' | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          trivy --version || true
+          exit "$failed"
+
+  # Audits the tracked Cargo.lock against the RustSec advisory database.
+  cargo-audit:
+    name: cargo-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      CARGO_AUDIT_VERSION: v0.23.0
+      CARGO_AUDIT_SHA256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install cargo-audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="cargo-audit-x86_64-unknown-linux-gnu-${CARGO_AUDIT_VERSION}"
+          archive="$RUNNER_TEMP/$name.tgz"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --output "$archive" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/${CARGO_AUDIT_VERSION}/$name.tgz"
+          echo "$CARGO_AUDIT_SHA256  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$RUNNER_TEMP" "$name/cargo-audit"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+      - name: Audit Cargo.lock
+        shell: bash
+        run: |
+          cargo-audit --version
+          cargo audit

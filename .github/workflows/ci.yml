@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Rust tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  quint:
+    name: Quint specs and replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Install pinned Quint
+        run: |
+          QUINT_VERSION=$(cat QUINT_VERSION)
+          npm install -g "@informalsystems/quint@${QUINT_VERSION}"
+          quint --version
+      - name: Check Quint specs
+        run: |
+          # The TypeScript backend needs no download. The Rust backend fetches
+          # its evaluator binary from GitHub releases without authentication,
+          # so it fails on rate-limited networks.
+          quint typecheck spec/counter.qnt
+          quint typecheck spec/replay.qnt
+          quint test --backend typescript spec/counter.qnt
+          quint test --backend typescript spec/replay.qnt
+          quint test --backend typescript spec/conformance/counter.qnt
+      - name: Build the CLI
+        run: cargo build --release --package quint-connector-cli
+      - name: Replay with the built CLI
+        run: |
+          ./target/release/quint-connector replay-file --trace spec/conformance/counter_0.itf.json
+          ./target/release/quint-connector run --spec spec/counter.qnt --main counter --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10
+          if ./target/release/quint-connector replay-file --trace spec/conformance/counter_0.itf.json --broken; then
+            echo "broken counter must fail" >&2
+            exit 1
+          fi
+      - name: Smoke-test cargo install
+        run: |
+          cargo install --path cli --locked
+          quint-connector replay-file --trace spec/conformance/counter_0.itf.json
