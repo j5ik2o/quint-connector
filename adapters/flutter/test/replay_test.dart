@@ -70,6 +70,15 @@ void main() {
       expect('$failure', 'trace 0 step 1 action Decrement: driver error: no more "stock"');
     });
 
+    test('reports a set with a repeated element in the state', () async {
+      final failure = await failureOf(replayFaulty(['repeat-element']));
+      expect(
+        '$failure',
+        'trace 0 step 0 action init: driver error: '
+            'Invalid argument(s) (elements): a set must not contain 7 twice',
+      );
+    });
+
     test('ends after an asynchronous error that nobody handles', () async {
       final failure = await failureOf(
         replayFaulty(['throw-later'], const ReplayOptions(stepTimeout: Duration(minutes: 5))),

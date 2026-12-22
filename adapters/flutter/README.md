@@ -197,6 +197,9 @@ What the driver writes to standard error appears in the output of the test.
 - `picks['amount']` throws when the pick is absent or `None`. If only some branches of an
   action use a pick, read it with `picks.optional('amount')`. It returns null for `None`,
   and it still throws for an absent pick.
+- `QuintSet` throws an `ArgumentError` when an element occurs twice, and the replay fails
+  with this reason. Pass the elements as your implementation holds them. A conversion with
+  `toSet()` before that drops the repeated element, and hides the defect.
 - `QuintRecord` throws for a record with exactly the fields `tag`, a string, and `value`.
   Its encoding is the same as that of a variant.
 

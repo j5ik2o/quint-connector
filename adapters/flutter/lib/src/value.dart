@@ -170,11 +170,24 @@ final class QuintList extends QuintValue {
 
 /// A set.
 final class QuintSet extends QuintValue {
-  /// Creates the value. An element that occurs more than once is in the set once.
-  QuintSet(Iterable<QuintValue> elements) : elements = Set.unmodifiable(elements);
+  /// Creates the value.
+  ///
+  /// Throws an [ArgumentError] if an element occurs twice, because that can hide a
+  /// defect of the implementation. Elements with the same content are equal.
+  QuintSet(Iterable<QuintValue> elements) : elements = Set.unmodifiable(_distinct(elements));
 
   /// The content.
   final Set<QuintValue> elements;
+
+  static Set<QuintValue> _distinct(Iterable<QuintValue> elements) {
+    final distinct = <QuintValue>{};
+    for (final element in elements) {
+      if (!distinct.add(element)) {
+        throw ArgumentError('a set must not contain $element twice', 'elements');
+      }
+    }
+    return distinct;
+  }
 
   @override
   bool operator ==(Object other) =>

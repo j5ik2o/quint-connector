@@ -161,7 +161,7 @@ void main() {
   test('equality follows the content, and the order only where it counts', () {
     final one = integer(1);
     final two = integer(2);
-    expect(QuintSet([one, two]), QuintSet([two, one, one]));
+    expect(QuintSet([one, two]), QuintSet([two, one]));
     expect(QuintSet([one, two]).hashCode, QuintSet([two, one]).hashCode);
     expect(QuintMap({one: two, two: one}), QuintMap({two: one, one: two}));
     expect(QuintMap({one: two, two: one}).hashCode, QuintMap({two: one, one: two}).hashCode);
@@ -214,6 +214,28 @@ void main() {
     );
     expect(() => QuintRecord({'#a': integer(1)}), throwsInvalidValue);
     expect(() => QuintRecord({'a': integer(1)})['b'], throwsInvalidValue);
+  });
+
+  test('a set refuses an element that occurs twice', () {
+    Matcher refuses(String element) => throwsA(
+      isA<ArgumentError>().having(
+        (e) => e.message,
+        'message',
+        'a set must not contain $element twice',
+      ),
+    );
+    final one = integer(1);
+    final two = integer(2);
+    expect(() => QuintSet([one, two, integer(1)]), refuses('1'));
+    expect(() => QuintSet([1, 2, 1].map(integer)), refuses('1'));
+    expect(
+      () => QuintSet([
+        QuintSet([one, two]),
+        QuintSet([two, one]),
+      ]),
+      refuses('Set(2, 1)'),
+    );
+    expect(QuintSet([1, 2].map(integer)).elements, [one, two]);
   });
 
   test('a value does not change when its source changes', () {
