@@ -174,7 +174,12 @@ class DriverProcessTest {
     Map<String, Value> withNull = new HashMap<>();
     withNull.put("total", null);
     List<Map<String, Value>> states =
-        List.of(withNull, Map.of("total", Value.of("\uD800")), Map.of("#total", Value.of(1)));
+        List.of(
+            withNull,
+            Map.of("total", Value.of("\uD800")),
+            Map.of("total", Value.list(List.of(Value.of("\uD800")))),
+            Map.of("\uD800", Value.of(1)),
+            Map.of("#total", Value.of(1)));
     for (Map<String, Value> state : states) {
       Steps driver =
           new Steps() {

@@ -54,7 +54,10 @@ sealed interface Json {
     return new Parser(text).document();
   }
 
-  /** Writes the tree on one line. Fails for a tree that {@link #parse} cannot read again. */
+  /**
+   * Writes the tree on one line. Fails for a tree that is nested too deeply. The UTF-8 encoder of the
+   * reply reports half of a surrogate pair.
+   */
   default String write() {
     StringBuilder out = new StringBuilder();
     write(this, out, 0);
