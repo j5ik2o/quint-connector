@@ -68,3 +68,30 @@ jobs:
         run: |
           cargo install --path cli --locked
           quint-connector replay-file --trace spec/conformance/counter_0.itf.json
+
+  csharp:
+    name: C# adapter (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # The library redirects the standard streams differently on Windows.
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: adapters/csharp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: adapters/csharp/global.json
+      - run: dotnet restore --locked-mode
+      - name: Check the format
+        if: runner.os == 'Linux'
+        run: dotnet format --verify-no-changes --no-restore
+      - run: dotnet test --no-restore
