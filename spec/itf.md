@@ -48,6 +48,9 @@ Rules:
   of `step`; in later states the bindings of `init` are `None`.
 - If `mbt::actionTaken` is missing, empty, or not a string, the step is
   unreadable: fail, do not guess an action.
+- If `mbt::nondetPicks` is missing or not an object, the step is
+  unreadable: fail, do not assume that there are no picks. A specification
+  without `nondet` bindings has an empty object.
 - If `mbt::actionTaken` names an action the driver does not know, the
   step is an unknown action: fail, do not skip it.
 - `quint test` traces do NOT carry `mbt::` variables. They are not

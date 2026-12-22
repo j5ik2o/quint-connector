@@ -6,6 +6,9 @@ in `spec/replay.qnt` is the behaviour master for this protocol; this
 document is its human-readable form. Where they disagree, the Quint
 specification wins and this document must be corrected.
 
+`spec/sidecar-protocol.md` defines the messages between the core and a
+driver that runs in another process.
+
 ## 1. Roles
 
 | Role | Responsibility |
@@ -86,8 +89,10 @@ dispatched, or compared is a failure, never a silent success.
 
 A failed replay reports, at minimum:
 
-- `trace_index`: which trace in the run failed (0-based).
-- `step_index`: the index of the step that failed.
+- `trace_index`: which trace in the run failed (0-based). Absent when the
+  failure belongs to no trace.
+- `step_index`: the index of the step that failed. Absent when the
+  failure belongs to no step.
 - `action`: the action name at that step, when known.
 - `field`: the first field, in scope order, whose values diverged or
   that was missing, when the failure is a `Divergence` or a
@@ -99,10 +104,12 @@ A failed replay reports, at minimum:
 - `missing_from`: `Specification`, `Implementation`, or `Both`, for a
   `MissingField`.
 - `kind`: one of `Divergence`, `MissingField`, `EmptyTrace`,
-  `UnknownAction`, `UnreadableStep`, `DriverError`.
+  `UnknownAction`, `UnreadableStep`, `DriverError`, `InvalidConfig`.
+- `reason`: what went wrong, for an `UnreadableStep`, a `DriverError`, or
+  an `InvalidConfig`.
 
 A human-readable rendering must name the trace index, the step index,
-the action, and the field, in that order, so a failure can be
+the action, and the field, in that order, as far as they are present, so a failure can be
 reproduced from the report alone together with the seed.
 
 ## 5. Comparison scope

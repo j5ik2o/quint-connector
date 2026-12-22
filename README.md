@@ -40,6 +40,8 @@ quint-connector/
     replay.qnt           # replay-loop spec (the core's own behaviour master)
     itf.md               # ITF value decoding rules (single definition)
     replay-protocol.md   # replay protocol (single definition)
+    sidecar.qnt          # core/driver exchange spec (behaviour master)
+    sidecar-protocol.md  # messages between the core and a driver process
     conformance/         # same spec + same traces + same expected result
       counter.qnt
       counter_0..9.itf.json
@@ -63,7 +65,8 @@ replay decisions, state comparison within a spec-declared scope,
 first-divergence diagnosis, and seed handling as pure functions.
 The Imperative Shell (`core/src/shell/`) is thin: it invokes the
 Quint CLI, reads `.itf.json` files, and (in Phase 2) talks to
-language adapters.
+language adapters as defined in
+[`spec/sidecar-protocol.md`](spec/sidecar-protocol.md).
 
 ## Pinned Quint version
 
