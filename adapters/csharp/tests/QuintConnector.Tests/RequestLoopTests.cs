@@ -247,6 +247,40 @@ public class RequestLoopTests
         AssertError("new driver", replies[3]);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(9)]
+    public void Init_that_does_not_follow_the_previous_one_is_an_error(int trace)
+    {
+        var drivers = 0;
+        var disposed = 0;
+        var (replies, _) = Run(
+            _ =>
+            {
+                drivers++;
+                return new DisposableDriver(() => disposed++);
+            },
+            Hello, Init(trace: 7), Init(trace: trace), Step("true", trace: 7), Init(trace: 8), Shutdown);
+        AssertError($"expected trace 8, but got trace {trace}", replies[2]);
+        AssertError("without a trace", replies[3]);
+        JsonAssert.Equal(replies[1], replies[4]);
+        Assert.Equal((2, 2), (drivers, disposed));
+    }
+
+    [Fact]
+    public void Init_that_fails_still_uses_its_trace_index()
+    {
+        var calls = 0;
+        var (replies, _) = Run(
+            _ => calls++ == 0 ? throw new InvalidOperationException("no stock") : new EchoDriver(),
+            Hello, Init(), Init(), Init(trace: 1), Shutdown);
+        AssertError("no stock", replies[1]);
+        AssertError("expected trace 1", replies[2]);
+        JsonAssert.Equal("""{"ok":true,"state":{"x":false}}""", replies[3]);
+    }
+
     [Fact]
     public void Shutdown_can_follow_a_hello_that_failed()
     {
@@ -271,7 +305,7 @@ public class RequestLoopTests
         var disposed = 0;
         var (replies, _) = Run(
             _ => new DisposableDriver(() => disposed++) { OnStep = _ => throw new InvalidOperationException() },
-            Hello, Init(), Step("true"), Step("true", step: 2), Init(), Shutdown);
+            Hello, Init(), Step("true"), Step("true", step: 2), Init(trace: 1), Shutdown);
         AssertError("", replies[2]);
         AssertError("without a trace", replies[3]);
         JsonAssert.Equal(replies[1], replies[4]);

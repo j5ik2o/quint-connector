@@ -3,6 +3,7 @@ package io.github.j5ik2o.quint.connector;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.j5ik2o.quint.connector.conformance.CounterDriver;
@@ -39,6 +40,14 @@ class ChildProcessTest {
     return ValueCodec.fromJson(message.get("state"));
   }
 
+  /** Checks the reply, because an extra line before it would answer the next request. */
+  private static Json.Obj greet(ChildDriver driver) throws IOException {
+    String reply = driver.exchange(HELLO);
+    Json.Obj message = assertInstanceOf(Json.Obj.class, Json.parse(reply), reply);
+    assertEquals(new Json.Num("1"), message.get("protocol_version"), reply);
+    return message;
+  }
+
   private static void assertExchange(ChildDriver driver, List<String> lines) throws IOException {
     for (int i = 0; i < lines.size(); i += 2) {
       assertEquals(Json.parse(lines.get(i + 1)), Json.parse(driver.exchange(lines.get(i))), lines.get(i));
@@ -51,8 +60,12 @@ class ChildProcessTest {
   }
 
   private static String counterStep(int index, String action, int amount) {
-    return "{\"op\": \"step\", \"trace_index\": 0, \"step_index\": " + index + ", \"action\": \""
-        + action + "\", \"picks\": {\"amount\": {\"tag\": \"Some\", \"value\": {\"#bigint\": \""
+    return counterStep(0, index, action, amount);
+  }
+
+  private static String counterStep(int trace, int index, String action, int amount) {
+    return "{\"op\": \"step\", \"trace_index\": " + trace + ", \"step_index\": " + index
+        + ", \"action\": \"" + action + "\", \"picks\": {\"amount\": {\"tag\": \"Some\", \"value\": {\"#bigint\": \""
         + amount + "\"}}}}";
   }
 
@@ -77,7 +90,7 @@ class ChildProcessTest {
       Json.Obj expected =
           (Json.Obj) Json.parse(Files.readString(suite.getValue().resolve("expected.json")));
       try (ChildDriver driver = new ChildDriver(List.of(), suite.getKey())) {
-        Json.Obj hello = (Json.Obj) Json.parse(driver.exchange(HELLO));
+        Json.Obj hello = greet(driver);
         assertEquals(expected.get("compare_fields"), hello.get("compare_fields"));
         assertEquals(expected.get("known_actions"), hello.get("known_actions"));
       }
@@ -98,11 +111,11 @@ class ChildProcessTest {
   @Test
   void theCorrectCounterIsFreshInEveryTrace() throws Exception {
     try (ChildDriver driver = new ChildDriver(List.of(), CounterDriver.class)) {
-      String init = "{\"op\": \"init\", \"trace_index\": 0, \"picks\": {}}";
-      driver.exchange(HELLO);
+      greet(driver);
       for (int trace = 0; trace < 2; trace++) {
+        String init = "{\"op\": \"init\", \"trace_index\": " + trace + ", \"picks\": {}}";
         assertEquals(count(0), state(driver.exchange(init)));
-        assertEquals(count(3), state(driver.exchange(counterStep(1, "Increment", 3))));
+        assertEquals(count(3), state(driver.exchange(counterStep(trace, 1, "Increment", 3))));
       }
     }
   }
@@ -234,7 +247,7 @@ class ChildProcessTest {
                     + " \"labels\": {\"#map\": []}, \"profile\": {\"name\": \"\", \"active\": false},"
                     + " \"shape\": {\"tag\": \"Empty\", \"value\": {\"#tup\": []}}, \"rows\": []}");
     try (ChildDriver driver = new ChildDriver(List.of(), ValuesDriver.class)) {
-      driver.exchange(HELLO);
+      greet(driver);
       assertEquals(ValueCodec.fromJson(expected), state(driver.exchange(valuesInit())));
       int index = 0;
       for (Change change : changes) {
@@ -253,7 +266,7 @@ class ChildProcessTest {
   @Test
   void theBrokenValuesDriverIgnoresThePickOfInit() throws Exception {
     try (ChildDriver driver = new ChildDriver(List.of(), ValuesDriver.class, "--broken")) {
-      driver.exchange(HELLO);
+      greet(driver);
       assertEquals(Value.of(0), state(driver.exchange(valuesInit())).field("number"));
     }
   }
@@ -264,7 +277,7 @@ class ChildProcessTest {
     List<String> options = List.of("-Dfile.encoding=ISO-8859-1");
     try (ChildDriver driver = new ChildDriver(options, NoisyDriver.class)) {
       Value expected = Value.record(Map.of("text", Value.of("日本語 \uD83D\uDE00")));
-      driver.exchange(HELLO);
+      greet(driver);
       assertEquals(
           expected,
           state(driver.exchange("{\"op\": \"init\", \"trace_index\": 0, \"picks\": {}}")));
@@ -280,7 +293,7 @@ class ChildProcessTest {
   @Test
   void theEndOfTheRequestsWithoutShutdownGivesANonZeroExitCode() throws Exception {
     try (ChildDriver driver = new ChildDriver(List.of(), CounterDriver.class)) {
-      driver.exchange(HELLO);
+      greet(driver);
       driver.endRequests();
       assertEquals("", driver.remainingOutput());
       assertFalse(driver.exitCode() == 0);

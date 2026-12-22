@@ -16,6 +16,9 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
     private long? _coreVersion;
     private Trace? _trace;
 
+    // Null until the first `init`, which can have any index.
+    private long? _nextTrace;
+
     /// <summary>Serves requests until <c>shutdown</c> or the end of the input, and returns the exit code.</summary>
     public int Run(Stream input, Stream output)
     {
@@ -105,6 +108,12 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
             throw new InvalidOperationException("init came before a hello with a version that this driver speaks");
         }
 
+        if (_nextTrace is { } expected && request.TraceIndex != expected)
+        {
+            throw new InvalidOperationException($"expected trace {expected}, but got trace {request.TraceIndex}");
+        }
+
+        _nextTrace = request.TraceIndex + 1;
         EndTrace();
         var driver = init(request.Picks) ?? throw new InvalidOperationException("init returned no driver");
         if (!_usedDrivers.TryAdd(driver, null))

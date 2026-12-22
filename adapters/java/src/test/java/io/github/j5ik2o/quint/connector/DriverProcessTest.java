@@ -14,6 +14,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -27,12 +28,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The request loop, driven without a process. */
 class DriverProcessTest {
   private static final String HELLO = "{\"op\": \"hello\", \"protocol_version\": 1}";
-  private static final String INIT = "{\"op\": \"init\", \"trace_index\": 0, \"picks\": {}}";
+  private static final String INIT = init(0);
   private static final String STEP = step(1, "Add", "{}");
   private static final String SHUTDOWN = "{\"op\": \"shutdown\"}";
 
+  private static String init(int trace) {
+    return "{\"op\": \"init\", \"trace_index\": " + trace + ", \"picks\": {}}";
+  }
+
   private static String step(int index, String action, String picks) {
-    return "{\"op\": \"step\", \"trace_index\": 0, \"step_index\": " + index
+    return step(0, index, action, picks);
+  }
+
+  private static String step(int trace, int index, String action, String picks) {
+    return "{\"op\": \"step\", \"trace_index\": " + trace + ", \"step_index\": " + index
         + ", \"action\": \"" + action + "\", \"picks\": " + picks + "}";
   }
 
@@ -105,7 +114,8 @@ class DriverProcessTest {
           return drivers.get(drivers.size() - 1);
         };
 
-    Result result = serve(factory, HELLO, INIT, STEP, INIT, STEP, SHUTDOWN);
+    Result result =
+        serve(factory, HELLO, INIT, STEP, init(1), step(1, 1, "Add", "{}"), SHUTDOWN);
 
     assertEquals(
         List.of(total(0), total(1), total(0), total(1), "{\"ok\": true}"),
@@ -118,19 +128,49 @@ class DriverProcessTest {
   @Test
   void aDriverThatIsUsedForTwoTracesIsAnError() {
     Steps shared = new Steps();
-    assertError(serve(picks -> shared, HELLO, INIT, INIT).last());
+    assertError(serve(picks -> shared, HELLO, INIT, init(1)).last());
 
     Iterator<Steps> drivers = List.of(shared, new Steps(), shared).iterator();
-    Result result = serve(picks -> drivers.next(), HELLO, INIT, INIT, INIT);
+    Result result = serve(picks -> drivers.next(), HELLO, INIT, init(1), init(2));
     assertEquals(total(0), result.replies().get(2));
     assertError(result.last());
   }
 
   @Test
   void theFirstTraceIndexCanBeAnyPosition() {
-    String init = INIT.replace("0", "7");
-    String step = STEP.replace("\"trace_index\": 0", "\"trace_index\": 7");
-    assertEquals(total(1), serve(picks -> new Steps(), HELLO, init, step).last());
+    String step = step(7, 1, "Add", "{}");
+    assertEquals(total(1), serve(picks -> new Steps(), HELLO, init(7), step).last());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {0, 6, 7, 9})
+  void anInitThatDoesNotFollowThePreviousOneIsAnError(int trace) {
+    List<Steps> drivers = new ArrayList<>();
+    DriverFactory factory =
+        picks -> {
+          drivers.add(new Steps());
+          return drivers.get(drivers.size() - 1);
+        };
+
+    Result result =
+        serve(factory, HELLO, init(7), init(trace), step(7, 1, "Add", "{}"), init(8), SHUTDOWN);
+
+    assertEquals(
+        "{\"ok\": false, \"error\": \"expected trace 8, got trace " + trace + "\"}",
+        result.replies().get(2));
+    assertError(result.replies().get(3));
+    assertEquals(total(0), result.replies().get(4));
+    assertEquals(2, drivers.size());
+    assertTrue(drivers.get(0).closed);
+  }
+
+  @Test
+  void anInitThatFailsStillUsesItsTraceIndex() {
+    Iterator<Steps> drivers = Arrays.asList(null, new Steps()).iterator();
+    Result result = serve(picks -> drivers.next(), HELLO, INIT, INIT, init(1));
+    assertError(result.replies().get(1));
+    assertError(result.replies().get(2));
+    assertEquals(total(0), result.last());
   }
 
   @Test
@@ -352,7 +392,7 @@ class DriverProcessTest {
     Result result = serve(factory, HELLO, INIT, SHUTDOWN);
     assertEquals("{\"ok\": false, \"error\": \"still in use\"}", result.last());
     assertFalse(result.exitCode() == 0);
-    assertError(serve(factory, HELLO, INIT, INIT).last());
+    assertEquals(result.last(), serve(factory, HELLO, INIT, init(1)).last());
   }
 
   @Test

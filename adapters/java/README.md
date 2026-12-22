@@ -125,6 +125,16 @@ output from native code, from a stream on `FileDescriptor.out`, and from a
 child process that inherits standard output. Such output fails the run. For
 a child process, use `ProcessBuilder.Redirect` to send its output elsewhere.
 
+The JVM itself also logs warnings to standard output, even before `main`
+starts. On Linux this can happen when several JVMs start at the same time.
+`QuintReplay.withDriver` moves these warnings to standard error. If you write
+the `java` command yourself, for `withDriverCommand` or `--driver-cmd`, add the
+same options:
+
+```
+java -Xlog:all=off:stdout -Xlog:all=warning:stderr -cp <class path> <main class>
+```
+
 ## Replay from a test
 
 `QuintReplay` looks for the `quint-connector` program in this order:

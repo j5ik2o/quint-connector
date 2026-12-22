@@ -46,15 +46,24 @@ public final class QuintReplay {
    * @param arguments the arguments of {@code main}
    */
   public static QuintReplay withDriver(Class<?> main, String... arguments) {
-    List<String> command = new ArrayList<>();
-    command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-    command.addAll(List.of("-cp", System.getProperty("java.class.path"), main.getName()));
+    List<String> command = javaCommand(System.getProperty("java.class.path"), main);
     Collections.addAll(command, arguments);
     return new QuintReplay(command);
   }
 
+  /** The JVM logs warnings to standard output by default, and there only replies are allowed. */
+  static List<String> javaCommand(String classPath, Class<?> main) {
+    List<String> command = new ArrayList<>();
+    command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+    command.addAll(List.of("-Xlog:all=off:stdout", "-Xlog:all=warning:stderr"));
+    command.addAll(List.of("-cp", classPath, main.getName()));
+    return command;
+  }
+
   /**
-   * Uses any program as the driver. No shell is started, and no quoting is necessary.
+   * Uses any program as the driver. No shell is started, and no quoting is necessary. A {@code
+   * java} command needs {@code -Xlog:all=off:stdout -Xlog:all=warning:stderr}, because the JVM logs
+   * warnings to standard output by default.
    *
    * @param command the program and its arguments, one element for each
    */

@@ -18,6 +18,8 @@ final class Session {
 
   private boolean greeted;
   private Trace trace;
+  // Null until the first init, which can have any index.
+  private Long nextTrace;
 
   /** The trace that is being replayed. {@code nextStep} is the only step that may come next. */
   private record Trace(Driver driver, long index, long nextStep) {}
@@ -58,6 +60,11 @@ final class Session {
     if (!greeted) {
       throw new IllegalStateException("init before hello");
     }
+    if (nextTrace != null && request.traceIndex() != nextTrace) {
+      throw new IllegalStateException(
+          "expected trace " + nextTrace + ", got trace " + request.traceIndex());
+    }
+    nextTrace = request.traceIndex() + 1;
     close();
     Driver driver = factory.init(request.picks());
     if (driver == null || usedDrivers.stream().anyMatch(used -> used.refersTo(driver))) {
