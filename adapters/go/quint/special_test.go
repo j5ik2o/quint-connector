@@ -166,6 +166,12 @@ func TestOutputOfTheImplementationDoesNotReachTheProgram(t *testing.T) {
 }
 
 func TestDriverCanLeaveAProcessBehind(t *testing.T) {
+	testLeftProcess(t, "leave-a-process")
+}
+
+// testLeftProcess replays a trace with a driver that starts a process in each of its two steps.
+func testLeftProcess(t *testing.T, behaviour string) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -173,7 +179,7 @@ func TestDriverCanLeaveAProcessBehind(t *testing.T) {
 	defer listener.Close()
 	t.Setenv(addressVariable, listener.Addr().String())
 	start := time.Now()
-	quint.ReplayFile{Driver: quint.TestBinary("leave-a-process"), Traces: []string{writeTrace(t)}}.MustPass(t)
+	quint.ReplayFile{Driver: quint.TestBinary(behaviour), Traces: []string{writeTrace(t)}}.MustPass(t)
 	if elapsed := time.Since(start); elapsed > 25*time.Second {
 		t.Errorf("the replay waited %v for a process that it does not own", elapsed)
 	}
