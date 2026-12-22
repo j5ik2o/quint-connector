@@ -42,10 +42,11 @@ pub fn serve<D: Driver>(driver: D, config: Config) -> ExitCode {
 
 #[derive(PartialEq)]
 enum Phase {
-  /// No `hello` has succeeded.
+  /// No request was answered. Only `hello` can start the exchange.
   Start,
-  /// The core named another version, so no trace can start.
-  OtherVersion,
+  /// The first request failed, or the core named another version. No trace
+  /// can start in this process.
+  NoHello,
   /// Only `init` can start a trace.
   NoTrace,
   /// The trace `last_trace` accepts only this step next.
@@ -77,8 +78,12 @@ impl<D: Driver> Session<D> {
   /// The reply to one request line. An error reply ends the trace.
   pub fn answer(&mut self, line: &[u8]) -> Json {
     self.handle(line).unwrap_or_else(|error| {
-      if let Phase::Trace { .. } = self.phase {
-        self.phase = Phase::NoTrace;
+      // From here only `init` or `shutdown` can succeed, and `init` only
+      // after a successful `hello`.
+      match self.phase {
+        | Phase::Start => self.phase = Phase::NoHello,
+        | Phase::Trace { .. } => self.phase = Phase::NoTrace,
+        | Phase::NoHello | Phase::NoTrace | Phase::ShutDown => {},
       }
       json!({"ok": false, "error": error})
     })
@@ -113,9 +118,9 @@ impl<D: Driver> Session<D> {
       no_more(&request)?;
     }
     if self.phase != Phase::Start {
-      return Err("hello was already answered".to_string());
+      return Err("hello is not the first request".to_string());
     }
-    self.phase = if is_same_version { Phase::NoTrace } else { Phase::OtherVersion };
+    self.phase = if is_same_version { Phase::NoTrace } else { Phase::NoHello };
     Ok(json!({
       "ok": true,
       "protocol_version": PROTOCOL_VERSION,

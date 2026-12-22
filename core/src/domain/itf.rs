@@ -13,14 +13,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 
-/// An ITF decoding error. The message always says what was wrong and
+/// An error of the ITF encoding, in either direction. The message always says what was wrong and
 /// where, so a failure can be diagnosed without guessing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItfError(pub String);
 
 impl fmt::Display for ItfError {
   fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    write!(f, "ITF decoding error: {}", self.0)
+    write!(f, "ITF error: {}", self.0)
   }
 }
 

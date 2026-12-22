@@ -68,8 +68,8 @@ fn a_request_out_of_order_is_rejected() {
   let (step_1, step_2) = (step(0, 1), step(0, 2));
   assert_rejected(&[], &init_0, "init before a successful hello");
   assert_rejected(&[], &step_1, "step before a successful init");
-  assert_rejected(&[HELLO], HELLO, "already answered");
-  assert_rejected(&[HELLO, &init_0], HELLO, "already answered");
+  assert_rejected(&[HELLO], HELLO, "not the first request");
+  assert_rejected(&[HELLO, &init_0], HELLO, "not the first request");
   assert_rejected(&[HELLO], &step_1, "step before a successful init");
   assert_rejected(&[HELLO, &init_0], &step(0, 0), "out of order");
   assert_rejected(&[HELLO, &init_0], &step_2, "out of order");
@@ -78,6 +78,15 @@ fn a_request_out_of_order_is_rejected() {
   assert_rejected(&[HELLO, &init_0], &init_0, "does not follow trace 0");
   assert_rejected(&[HELLO, &init_0], &init(2), "does not follow trace 0");
   assert_rejected(&[HELLO, &init_1], &init_0, "does not follow trace 1");
+}
+
+#[test]
+fn a_hello_cannot_follow_an_error() {
+  for first in ["log", r#"{"op": "hello"}"#, &init(0)] {
+    let (replies, success) = exchange(&lines(&[first, HELLO, &init(0), SHUTDOWN]));
+    let ok: Vec<&Json> = replies.iter().map(|reply| &reply["ok"]).collect();
+    assert_eq!((ok, success), (vec![&json!(false), &json!(false), &json!(false), &json!(true)], true), "{first}");
+  }
 }
 
 #[test]
@@ -152,7 +161,7 @@ fn hello_is_answered_for_every_version() {
   assert_eq!(exchange(&lines(&[other, SHUTDOWN])).0, replies);
 
   assert_rejected(&[other], &init(0), "init before a successful hello");
-  assert_rejected(&[other], HELLO, "already answered");
+  assert_rejected(&[other], HELLO, "not the first request");
   assert_rejected(&[], r#"{"op": "hello"}"#, r#"missing key "protocol_version""#);
   assert_rejected(&[], r#"{"op": "hello", "protocol_version": 1.0}"#, "not an integer");
   assert_rejected(&[], r#"{"op": "hello", "protocol_version": "1"}"#, "not an integer");
