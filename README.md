@@ -118,7 +118,9 @@ a driver, and reading a failure. Copy the implementation in your language:
 ## Usage
 
 `quint-connector` replays traces against a driver, a program that you
-write in the language of the implementation. The driver answers the
+write in the language of the implementation. In Java, a
+[library](adapters/java/README.md) does the communication, and you start the
+replay from a JUnit test. The driver answers the
 requests in [`spec/sidecar-protocol.md`](spec/sidecar-protocol.md) on its
 stdin and stdout.
 

@@ -8,7 +8,7 @@ dependencies {
 
 val repository = layout.projectDirectory.dir("../../..")
 val connector =
-  providers.environmentVariable("QUINT_CONNECTOR").orElse(
+  providers.environmentVariable("QUINT_CONNECTOR_CLI").orElse(
     providers.systemProperty("os.name").map { os ->
       val suffix = if (os.startsWith("Windows")) ".exe" else ""
       repository.file("target/debug/quint-connector$suffix").asFile.path
@@ -20,7 +20,7 @@ tasks.withType<Test>().configureEach {
   inputs.files(connector).withPathSensitivity(PathSensitivity.NONE)
   inputs.dir(repository.dir("spec")).withPathSensitivity(PathSensitivity.RELATIVE)
   systemProperty("conformance", repository.dir("spec/conformance").asFile.path)
-  environment("QUINT_CONNECTOR", connector.get())
+  environment("QUINT_CONNECTOR_CLI", connector.get())
 }
 
 tasks.test {

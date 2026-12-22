@@ -11,7 +11,7 @@ import org.opentest4j.AssertionFailedError;
 
 /** Finds the {@code quint-connector} program. */
 final class Executable {
-  static final String VARIABLE = "QUINT_CONNECTOR";
+  static final String VARIABLE = "QUINT_CONNECTOR_CLI";
 
   private static final String HELP =
       "Install it with `cargo install --git https://github.com/j5ik2o/quint-connector"

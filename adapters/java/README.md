@@ -130,7 +130,7 @@ a child process, use `ProcessBuilder.Redirect` to send its output elsewhere.
 `QuintReplay` looks for the `quint-connector` program in this order:
 
 1. the path given to `executable(path)`
-2. the environment variable `QUINT_CONNECTOR`
+2. the environment variable `QUINT_CONNECTOR_CLI`
 3. `PATH`
 
 A setting that names no program fails the test. The search does not continue.

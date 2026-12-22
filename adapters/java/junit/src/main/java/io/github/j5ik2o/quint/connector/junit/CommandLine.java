@@ -13,10 +13,18 @@ final class CommandLine {
   }
 
   /**
-   * Everything between two quotes is literal, and parts that touch form one word. A double quote
-   * therefore gets a part of its own, between single quotes.
+   * Everything between two quotes is literal, and parts that touch form one word. A single quote
+   * therefore gets a part of its own, between double quotes.
    */
   private static String quote(String word) {
-    return '"' + word.replace("\"", "\"'\"'\"") + '"';
+    return "'" + word.replace("'", "'\"'\"'") + "'";
+  }
+
+  /**
+   * Prepares an argument for {@link ProcessBuilder}. On Windows, that class passes a double quote on
+   * without an escape, and the started program then splits the argument at the wrong place.
+   */
+  static String forProcessBuilder(String argument, boolean windows) {
+    return windows ? argument.replaceAll("(\\\\*)\"", "$1$1\\\\\"") : argument;
   }
 }

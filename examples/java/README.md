@@ -14,7 +14,7 @@ cd examples/java
 ```
 
 If the program is not on `PATH`, set the environment variable
-`QUINT_CONNECTOR` to its path.
+`QUINT_CONNECTOR_CLI` to its path.
 
 | File | Content |
 | ---- | ------- |

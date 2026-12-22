@@ -64,7 +64,7 @@ public final class QuintReplay {
 
   /**
    * Sets the {@code quint-connector} program. Without this setting, the environment variable
-   * {@code QUINT_CONNECTOR} names it, and otherwise it is looked up on {@code PATH}.
+   * {@code QUINT_CONNECTOR_CLI} names it, and otherwise it is looked up on {@code PATH}.
    */
   public QuintReplay executable(Path program) {
     executable = Optional.of(program);
@@ -133,7 +133,10 @@ public final class QuintReplay {
     command.add(Executable.find(executable, System::getenv).toString());
     command.addAll(arguments);
     command.addAll(options);
-    command.addAll(List.of("--driver-cmd", CommandLine.join(driverCommand), "--json"));
+    String driver =
+        CommandLine.forProcessBuilder(
+            CommandLine.join(driverCommand), System.getProperty("os.name").startsWith("Windows"));
+    command.addAll(List.of("--driver-cmd", driver, "--json"));
     try {
       return Report.read(CoreProcess.run(command));
     } catch (IOException e) {

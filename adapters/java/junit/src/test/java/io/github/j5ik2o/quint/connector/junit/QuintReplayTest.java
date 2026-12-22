@@ -65,8 +65,16 @@ class QuintReplayTest {
   @Test
   void theDriverCommandFollowsTheRulesOfTheProtocol() {
     assertEquals(
-        "\"C:\\Program Files\\java.exe\" \"\" \"it's\" \"say \"'\"'\"hi\"'\"'\"\"",
+        "'C:\\Program Files\\java.exe' '' 'it'\"'\"'s' 'say \"hi\"'",
         CommandLine.join(List.of("C:\\Program Files\\java.exe", "", "it's", "say \"hi\"")));
+  }
+
+  @Test
+  void doubleQuotesAreEscapedOnlyOnWindows() {
+    String argument = "'a\\\"b' \"c\" d\\";
+    assertEquals(argument, CommandLine.forProcessBuilder(argument, false));
+    assertEquals(
+        "'a\\\\\\\"b' \\\"c\\\" d\\", CommandLine.forProcessBuilder(argument, true));
   }
 
   @Test
@@ -116,8 +124,8 @@ class QuintReplayTest {
     Path missing = directory.resolve("missing");
     assertStopsWith("cargo install", () -> Executable.find(Optional.empty(), Map.of("PATH", "")::get));
     assertStopsWith(
-        "QUINT_CONNECTOR names " + missing,
-        () -> Executable.find(Optional.empty(), Map.of("QUINT_CONNECTOR", missing.toString())::get));
+        "QUINT_CONNECTOR_CLI names " + missing,
+        () -> Executable.find(Optional.empty(), Map.of("QUINT_CONNECTOR_CLI", missing.toString())::get));
     assertStopsWith(
         "QuintReplay.executable names " + missing,
         () -> QuintReplay.withDriver(CounterDriver.class).executable(missing).replayFiles(TRACE));
@@ -130,7 +138,7 @@ class QuintReplayTest {
     Path onPath = program("path");
     Map<String, String> environment =
         Map.of(
-            "QUINT_CONNECTOR", variable.toString(),
+            "QUINT_CONNECTOR_CLI", variable.toString(),
             "PATH", directory + File.pathSeparator + onPath.getParent());
     assertEquals(setting, Executable.find(Optional.of(setting), environment::get));
     assertEquals(variable, Executable.find(Optional.empty(), environment::get));
