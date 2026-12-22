@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:test_api/scaffolding.dart';
 
 import 'report.dart';
+import 'windows_job.dart';
 
 /// The environment variable that names the `quint-connector` program.
 const cliVariable = 'QUINT_CONNECTOR_CLI';
@@ -85,7 +86,9 @@ Future<ReplayReport> runCore(String program, List<String> arguments) async {
     throw ReplayNotRunException('quint-connector does not start: $error');
   }
   started.complete(process);
-  final watcher = await _stopWithThisProcess(process);
+  // At once, so that the processes that the core starts are in the job too.
+  final job = Platform.isWindows ? WindowsJob.around(process.pid) : null;
+  final watcher = Platform.isWindows ? null : await _stopWithThisProcess(process);
   await process.stdin.close();
   // Both pipes are read at the same time, because a full pipe stops the program.
   final report = process.stdout.expand((chunk) => chunk).toList();
@@ -106,6 +109,7 @@ Future<ReplayReport> runCore(String program, List<String> arguments) async {
   ended = true;
   // SIGKILL, because the watcher must not outlive the core. The system can reuse its ID.
   watcher?.kill(ProcessSignal.sigkill);
+  job?.release();
   final output = await report;
   // A process that the driver left running on purpose can hold standard error.
   await logEnd.timeout(const Duration(seconds: 5), onTimeout: log.cancel);
@@ -130,8 +134,6 @@ Future<void> _stop(Process core) async {
 /// uses. The system then closes the pipe that the watcher reads.
 ///
 /// This needs no signal handler, which would change how the code of the user reacts.
-/// Windows has no watcher.
-Future<Process?> _stopWithThisProcess(Process core) async =>
-    Platform.isWindows
-        ? null
-        : await Process.start('/bin/sh', ['-c', r'read -r _; kill "$1"', 'sh', '${core.pid}']);
+/// On Windows, a [WindowsJob] does this.
+Future<Process> _stopWithThisProcess(Process core) =>
+    Process.start('/bin/sh', ['-c', r'read -r _; kill "$1"', 'sh', '${core.pid}']);

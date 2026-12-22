@@ -34,6 +34,9 @@ async function replies(lines: readonly (string | Uint8Array)[], initDriver = cou
     const reply = await session.answer(typeof line === "string" ? Buffer.from(line) : line);
     const exitCode = reply.exitCode === undefined ? {} : { exitCode: reply.exitCode };
     result.push({ ...JSON.parse(reply.line), ...exitCode });
+    if (reply.failed) {
+      await session.abandon();
+    }
   }
   return result;
 }

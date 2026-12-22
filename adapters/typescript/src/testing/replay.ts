@@ -101,6 +101,7 @@ async function replay(
   if (result.errors !== "") {
     console.error(result.errors.trimEnd());
   }
+  options.signal?.throwIfAborted();
   return readReport(result);
 }
 

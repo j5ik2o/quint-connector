@@ -43,7 +43,11 @@ final class RequestLoop {
   }
 
   /// Serves [requests] until `shutdown` or the end, and returns the exit code.
-  Future<int> run(Stream<List<int>> requests, IOSink replies, StringSink log) async {
+  Future<int> run(
+    Stream<List<int>> requests,
+    IOSink replies,
+    void Function(String line) log,
+  ) async {
     try {
       await for (final line in _lines(requests)) {
         Request? request;
@@ -53,7 +57,7 @@ final class RequestLoop {
           request = parseRequest(line);
           reply = encodeJsonLine({'ok': true, ...await _answer(request)});
         } catch (error, stackTrace) {
-          log.writeln('$error\n$stackTrace');
+          log('$error\n$stackTrace');
           failed = true;
           reply = _errorReply(error);
         }
@@ -68,7 +72,7 @@ final class RequestLoop {
           return failed ? 1 : 0;
         }
       }
-      log.writeln('quint-connector: the requests ended without shutdown');
+      log('quint-connector: the requests ended without shutdown');
       return 1;
     } finally {
       await _abandonTrace(log);
@@ -171,11 +175,11 @@ final class RequestLoop {
   }
 
   /// Ends the trace after a failure. A second failure must not hide the first one.
-  Future<void> _abandonTrace(StringSink log) async {
+  Future<void> _abandonTrace(void Function(String line) log) async {
     try {
       await _endTrace();
     } catch (error, stackTrace) {
-      log.writeln('$error\n$stackTrace');
+      log('$error\n$stackTrace');
     }
   }
 }

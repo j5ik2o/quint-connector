@@ -35,6 +35,13 @@ quint_connector_add_test(NAME standard_streams
   DRIVER noisy_driver
   TRACES noisy.itf.json
   STEPS_CHECKED 2)
+if(NOT WIN32)
+  add_test_program(signal_driver signal_driver.c)
+  quint_connector_add_test(NAME interrupted_streams
+    DRIVER signal_driver
+    TRACES noisy.itf.json
+    STEPS_CHECKED 2)
+endif()
 quint_connector_add_test(NAME restart_per_trace
   DRIVER counter_driver
   TRACES "${conformance}/counter_0.itf.json" "${conformance}/counter_1.itf.json"

@@ -39,6 +39,15 @@ class FaultyDriver extends CounterDriver {
         await Process.start('sleep', ['5'], mode: ProcessStartMode.inheritStdio);
       case 'flood':
         stderr.write('${'x' * 99}\n' * 10000);
+      case 'stream':
+        _streamForever(stdout);
+        print('noise from print');
+      case 'stream-to-stderr':
+        _streamForever(stderr);
+        print('noise from print');
+      case 'stream-and-throw':
+        _streamForever(stdout);
+        throw 'the reason';
       case 'read':
         stdin.readLineSync();
       case 'throw':
@@ -53,5 +62,16 @@ class FaultyDriver extends CounterDriver {
         await Completer<void>().future;
     }
     super.step(action, picks);
+  }
+
+  /// Forwards output, as an implementation does with the log of a server. A sink that
+  /// takes a stream rejects every other call.
+  static bool _streams = false;
+  static void _streamForever(IOSink sink) {
+    if (!_streams) {
+      _streams = true;
+      final ticks = Stream.periodic(const Duration(milliseconds: 10), (_) => 'tick\n'.codeUnits);
+      unawaited(sink.addStream(ticks));
+    }
   }
 }

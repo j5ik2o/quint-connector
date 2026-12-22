@@ -71,7 +71,7 @@ Future<Result> serveBytes(
 ]) async {
   final out = replies ?? Replies();
   final loop = RequestLoop(compareFields: ['total'], knownActions: ['Add'], init: init);
-  final exitCode = await loop.run(input, IOSink(out), StringBuffer());
+  final exitCode = await loop.run(input, IOSink(out), (_) {});
   return (replies: out.lines, exitCode: exitCode);
 }
 

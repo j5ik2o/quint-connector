@@ -49,6 +49,17 @@ void main() {
       expect((await replayFaulty(['flood'])).traces, hasLength(1));
     });
 
+    for (final behaviour in ['stream', 'stream-to-stderr']) {
+      test('passes while the implementation still writes: $behaviour', () async {
+        expect((await replayFaulty([behaviour])).traces, hasLength(1));
+      });
+    }
+
+    test('reports what the implementation throws while it still writes', () async {
+      final failure = await failureOf(replayFaulty(['stream-and-throw']));
+      expect('$failure', 'trace 0 step 1 action Decrement: driver error: the reason');
+    });
+
     test('does not give the requests to the implementation', () async {
       final failure = await failureOf(replayFaulty(['read']));
       expect(failure.reason, contains('standard input belongs to quint-connector'));
