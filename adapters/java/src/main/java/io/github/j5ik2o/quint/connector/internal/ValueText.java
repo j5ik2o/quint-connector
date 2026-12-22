@@ -11,6 +11,19 @@ public final class ValueText {
   /** Letters without a shape. */
   private static final Set<Integer> HANGUL_FILLERS = Set.of(0x115f, 0x1160, 0x3164, 0xffa0);
 
+  /**
+   * The spacing marks with the Unicode property Other_Grapheme_Extend, which Java does not offer.
+   * Many of them form one letter with the mark before them, for example in Tamil.
+   */
+  private static final Set<Integer> JOINING_SPACING_MARKS =
+      Set.of(
+          0x9be, 0x9d7, 0xb3e, 0xb57, 0xbbe, 0xbd7, 0xcc0, 0xcc2, 0xcc7, 0xcc8, 0xcca, 0xccb,
+          0xcd5, 0xcd6, 0xd3e, 0xd57, 0xdcf, 0xddf, 0x1715, 0x1734, 0x1b35, 0x1b3b, 0x1b3d, 0x1b43,
+          0x1b44, 0x1baa, 0x1bf2, 0x1bf3, 0x302e, 0x302f, 0xa953, 0xa9c0, 0x111c0, 0x11235,
+          0x1133e, 0x1134d, 0x11357, 0x113b8, 0x113c2, 0x113c5, 0x113c7, 0x113c8, 0x113c9, 0x113cf,
+          0x114b0, 0x114bd, 0x115af, 0x116b6, 0x11930, 0x1193d, 0x11f41, 0x16ff0, 0x16ff1, 0x1d165,
+          0x1d166, 0x1d16d, 0x1d16e, 0x1d16f, 0x1d170, 0x1d171, 0x1d172);
+
   private ValueText() {}
 
   public static String of(Value value) {
@@ -80,7 +93,7 @@ public final class ValueText {
    * before it, must not look the same.
    */
   private static boolean isVisible(int c) {
-    if (HANGUL_FILLERS.contains(c)) {
+    if (HANGUL_FILLERS.contains(c) || JOINING_SPACING_MARKS.contains(c)) {
       return false;
     }
     return c == ' '
