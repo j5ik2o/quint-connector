@@ -1,0 +1,4 @@
+tags:
+  # Needs Quint, so it runs only with `dart test --run-skipped --tags quint`.
+  quint:
+    skip: needs Quint
