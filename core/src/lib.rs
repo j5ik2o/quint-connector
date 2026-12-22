@@ -20,7 +20,7 @@ pub mod domain;
 pub mod shell;
 
 pub use domain::{
-  parse_trace, replay_trace, Config, Divergence, Driver, ItfState, ItfTrace, QuintValue, ReplayError, ReplayOutcome,
-  State, Step,
+  parse_trace, replay_trace, Config, Divergence, Driver, ItfState, ItfTrace, MissingFrom, QuintValue, ReplayError,
+  ReplayOutcome, State, Step,
 };
 pub use shell::{ShellError, PINNED_QUINT_VERSION};

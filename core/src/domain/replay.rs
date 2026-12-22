@@ -80,6 +80,24 @@ impl fmt::Display for Divergence {
   }
 }
 
+/// Which side of a comparison lacks a field of the comparison scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingFrom {
+  Specification,
+  Implementation,
+  Both,
+}
+
+impl fmt::Display for MissingFrom {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.write_str(match self {
+      | MissingFrom::Specification => "the specification state",
+      | MissingFrom::Implementation => "the implementation state",
+      | MissingFrom::Both => "both states",
+    })
+  }
+}
+
 /// Why a replay failed. Every variant is a failure, never a silent
 /// success.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -94,6 +112,9 @@ pub enum ReplayError {
   UnknownAction { trace_index: usize, step_index: usize, action: String },
   /// The driver reported an error while executing a step.
   DriverError { trace_index: usize, step_index: usize, reason: String },
+  /// A field of the comparison scope is missing, so it cannot be
+  /// compared. Missing from both sides is a failure too, never a match.
+  MissingField { trace_index: usize, step_index: usize, action: String, field: String, missing_from: MissingFrom },
   /// The implementation state diverged from the specification state.
   /// Boxed: the payload holds two arbitrary-precision values, so
   /// the unboxed variant would make every `Result<_, ReplayError>`
@@ -114,6 +135,9 @@ impl fmt::Display for ReplayError {
       },
       | ReplayError::DriverError { trace_index, step_index, reason } => {
         write!(f, "trace {trace_index} step {step_index}: driver error: {reason}")
+      },
+      | ReplayError::MissingField { trace_index, step_index, action, field, missing_from } => {
+        write!(f, "trace {trace_index} step {step_index} action {action}: field {field} is missing from {missing_from}")
       },
       | ReplayError::Divergence(d) => write!(f, "{d}"),
     }
@@ -141,7 +165,8 @@ pub trait State<D>: Sized + PartialEq {
   /// Build the state from the specification side: `value` is the
   /// decoded specification state record for one step.
   fn from_spec(value: &QuintValue) -> Result<Self, String>;
-  /// The value of one compared field, for divergence reporting.
+  /// The value of one compared field. `None` means that this state
+  /// has no such field, which fails the replay.
   fn field(&self, name: &str) -> Option<QuintValue>;
 }
 
@@ -161,8 +186,8 @@ pub trait Driver: Sized {
 }
 
 /// Compare one actual state against one expected state, restricted to
-/// the comparison scope, in scope order. Returns the first divergence,
-/// if any. Pure: no I/O, no driver calls.
+/// the comparison scope, in scope order. Fails at the first field that
+/// diverges or is missing. Pure: no I/O, no driver calls.
 pub fn compare_states<D, S>(
   trace_index: usize,
   step_index: usize,
@@ -170,25 +195,36 @@ pub fn compare_states<D, S>(
   actual: &S,
   expected: &S,
   config: &Config,
-) -> Option<Divergence>
+) -> Result<(), ReplayError>
 where
   S: State<D>,
 {
   for field in &config.compare_fields {
-    let actual_value = actual.field(field);
-    let expected_value = expected.field(field);
-    if actual_value != expected_value {
-      return Some(Divergence {
-        trace_index,
-        step_index,
-        action: action.to_string(),
-        field: field.clone(),
-        expected: expected_value.unwrap_or(QuintValue::Str("<missing>".to_string())),
-        actual: actual_value.unwrap_or(QuintValue::Str("<missing>".to_string())),
-      });
-    }
+    let missing_from = match (expected.field(field), actual.field(field)) {
+      | (Some(expected), Some(actual)) if expected == actual => continue,
+      | (Some(expected), Some(actual)) => {
+        return Err(ReplayError::Divergence(Box::new(Divergence {
+          trace_index,
+          step_index,
+          action: action.to_string(),
+          field: field.clone(),
+          expected,
+          actual,
+        })));
+      },
+      | (None, Some(_)) => MissingFrom::Specification,
+      | (Some(_), None) => MissingFrom::Implementation,
+      | (None, None) => MissingFrom::Both,
+    };
+    return Err(ReplayError::MissingField {
+      trace_index,
+      step_index,
+      action: action.to_string(),
+      field: field.clone(),
+      missing_from,
+    });
   }
-  None
+  Ok(())
 }
 
 /// Build the [`Step`]s of a trace (states 1..n) without running any
@@ -218,8 +254,9 @@ pub fn steps_of(trace: &ItfTrace, trace_index: usize) -> Result<Vec<Step>, Repla
 /// calls: no I/O, no files, no processes, no clock.
 ///
 /// Success requires every state to decode (done by [`super::itf`]
-/// before this call), every step to dispatch, and no step to diverge.
-/// The first divergence stops the replay and is reported; later
+/// before this call), every step to dispatch, every scope field to be
+/// present on both sides, and no step to diverge.
+/// The first failure stops the replay and is reported; later
 /// steps are not checked.
 pub fn replay_trace<D>(
   trace: &ItfTrace,
@@ -247,9 +284,7 @@ where
     D::State::from_driver(driver).map_err(|reason| ReplayError::DriverError { trace_index, step_index: 0, reason })?;
   let expected = D::State::from_spec(&QuintValue::Record(initial.state.clone()))
     .map_err(|reason| ReplayError::UnreadableStep { trace_index, step_index: 0, reason })?;
-  if let Some(d) = compare_states(trace_index, 0, "init", &actual, &expected, config) {
-    return Err(ReplayError::Divergence(Box::new(d)));
-  }
+  compare_states(trace_index, 0, "init", &actual, &expected, config)?;
 
   let steps = steps_of(trace, trace_index)?;
   for step in &steps {
@@ -264,9 +299,7 @@ where
     })?;
     let expected = D::State::from_spec(&QuintValue::Record(step.expected_state.clone()))
       .map_err(|reason| ReplayError::UnreadableStep { trace_index, step_index: step.index, reason })?;
-    if let Some(d) = compare_states(trace_index, step.index, &step.action, &actual, &expected, config) {
-      return Err(ReplayError::Divergence(Box::new(d)));
-    }
+    compare_states(trace_index, step.index, &step.action, &actual, &expected, config)?;
   }
 
   Ok(ReplayOutcome { trace_index, steps_checked: steps.len() })

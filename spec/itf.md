@@ -148,8 +148,9 @@ A Quint sum type is serialised as a JSON object with exactly the keys
 - Comparison is by structural equality of the decoded Quint values,
   restricted to the comparison scope: the list of field names the
   specification declares comparable (see `spec/replay-protocol.md`).
-  Fields outside the scope are not compared. The implementation's
-  internal state is never compared.
+  A field in the scope that is missing from either side, or from both,
+  fails the replay. Fields outside the scope are not compared. The
+  implementation's internal state is never compared.
 - Two values that decode differently are different, even if their
   JSON spellings look similar (for example, the integer `3` as
   `#bigint` and the string `"3"` are different values).

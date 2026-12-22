@@ -266,3 +266,24 @@ fn init_receives_the_nondet_picks_of_state_0() {
     assert_eq!(outcome.steps_checked, 1);
   }
 }
+
+#[test]
+fn misspelled_scope_field_fails_closed() {
+  let trace = parse_trace(include_str!("../../spec/conformance/counter_0.itf.json")).unwrap();
+  let config = Config { compare_fields: vec!["cuont".to_string()], ..counter_config() };
+  let err = replay_trace(&trace, &mut CounterDriver::new(), &config, 2).unwrap_err();
+  assert_eq!(err.to_string(), "trace 2 step 0 action init: field cuont is missing from both states");
+}
+
+#[test]
+fn scope_field_missing_from_one_side_fails_closed() {
+  let mut trace = start_trace(3);
+  trace.states[0].state.insert("extra".to_string(), QuintValue::Bool(true));
+  let err = replay_trace(&trace, &mut StartDriver::default(), &start_config(&["count", "extra"]), 2).unwrap_err();
+  assert_eq!(err.to_string(), "trace 2 step 0 action init: field extra is missing from the implementation state");
+
+  let mut trace = start_trace(3);
+  trace.states[1].state.clear();
+  let err = replay_trace(&trace, &mut StartDriver::default(), &start_config(&["count"]), 2).unwrap_err();
+  assert_eq!(err.to_string(), "trace 2 step 1 action Add: field count is missing from the specification state");
+}
