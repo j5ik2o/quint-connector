@@ -1,227 +1,224 @@
 //! `quint-connector` CLI (Imperative Shell).
 //!
-//! Two subcommands, both replaying Quint ITF traces 1:1 against a
-//! driver (see `spec/replay-protocol.md`):
+//! Two subcommands, both replaying Quint ITF traces 1:1 against a driver
+//! in another process (see `spec/replay-protocol.md` and
+//! `spec/sidecar-protocol.md`):
 //!
 //! - `run`: generate traces with `quint run --mbt` (pinned Quint
 //!   version only), then replay them.
-//! - `replay-file`: replay a committed `.itf.json` file. Quint is
-//!   never invoked; this is the deterministic regression mode.
-//!
-//! Phase 1 only: the only driver is the counter example driver
-//! (`--driver counter`). The binary wires it in so `run` can replay
-//! the counter spec end to end; in Phase 2 the binary is driven by
-//! sidecar adapters instead.
+//! - `replay-file`: replay committed `.itf.json` files. Quint is never
+//!   invoked; this is the deterministic regression mode.
 
-use counter_example::CounterDriver;
-use quint_connector_core::domain::itf::parse_trace;
-use quint_connector_core::domain::replay::{replay_trace, ReplayError};
-use quint_connector_core::domain::seed::resolve_seed;
+mod args;
+mod report;
+
+use args::{Args, Options};
+use quint_connector_core::domain::seed::{resolve_seed, validate_seed};
 use quint_connector_core::shell::quint::{generate_traces, GenerateTracesArgs, PINNED_QUINT_VERSION};
-use quint_connector_core::shell::trace_file::read_trace_file;
-use std::path::PathBuf;
+use quint_connector_core::shell::sidecar::{kill_drivers_on_signal, replay_traces, RunFailure, SidecarOptions};
+use quint_connector_core::shell::{find_trace_files, read_traces, ReadTracesError};
+use quint_connector_core::{ItfTrace, ReplayOutcome};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const DEFAULT_INIT_TIMEOUT_MS: u64 = 30_000;
+const DEFAULT_STEP_TIMEOUT_MS: u64 = 10_000;
+
+const DRIVER_OPTIONS: Options = Options {
+  single: &["seed", "driver-cmd", "init-timeout-ms", "step-timeout-ms"],
+  repeated: &[],
+  flags: &["restart-per-trace", "json"],
+};
+const RUN_OPTIONS: Options =
+  Options { single: &["spec", "main", "max-samples", "max-steps", "n-traces", "quint"], repeated: &[], flags: &[] };
+const REPLAY_FILE_OPTIONS: Options = Options { single: &[], repeated: &["trace"], flags: &[] };
 
 fn usage() -> String {
   format!(
-    "quint-connector {PINNED_QUINT_VERSION} (Quint {PINNED_QUINT_VERSION})\n\
-         \n\
-         Usage:\n\
-         \n\
-         \x20 quint-connector run --spec <path> [--main <module>] [--seed <0x...>] \\\n\
-         \x20   [--max-samples <n>] [--max-steps <n>] [--n-traces <n>] \\\n\
-         \x20   [--quint <bin>] [--driver counter] [--broken]\n\
-         \n\
-         \x20 quint-connector replay-file --trace <path> [--driver counter] [--broken]\n\
-         \n\
-         run: generate traces with `quint run --mbt` (pinned Quint only) and replay them.\n\
-         replay-file: replay a committed .itf.json file. Quint is never invoked.\n\
-         --broken: use the deliberately broken counter driver (negative control)."
+    "quint-connector {} (Quint {PINNED_QUINT_VERSION})
+
+Usage:
+
+  quint-connector run --spec <path> --main <module> [--seed <0x...>] \\
+    [--max-samples <n>] [--max-steps <n>] [--n-traces <n>] [--quint <bin>] \\
+    --driver-cmd <command> [options]
+
+  quint-connector replay-file --trace <file or directory> [--trace ...] \\
+    [--seed <0x...>] --driver-cmd <command> [options]
+
+run: generate traces with `quint run --mbt` (pinned Quint only) and replay them.
+replay-file: replay committed .itf.json files. Quint is never invoked.
+
+Options:
+  --driver-cmd <command>  the driver program and its arguments (no shell is started)
+  --init-timeout-ms <n>   limit for hello and for each init (default {DEFAULT_INIT_TIMEOUT_MS})
+  --step-timeout-ms <n>   limit for each step and for shutdown (default {DEFAULT_STEP_TIMEOUT_MS})
+  --restart-per-trace     start a new driver process for each trace
+  --json                  write the report to stdout as one JSON object",
+    env!("CARGO_PKG_VERSION")
   )
 }
 
-/// A tiny hand-rolled argument parser: `--key value` and `--flag`.
-/// Unknown arguments are a usage error, never silently ignored.
-struct Args {
-  values: Vec<(String, String)>,
-  flags: Vec<String>,
+/// Why the program ends without a pass.
+enum Failure {
+  Usage(String),
+  /// Nothing could be replayed.
+  Stopped(String),
+  Replay {
+    failure: RunFailure,
+    seed: Option<String>,
+  },
 }
 
-impl Args {
-  fn parse(rest: &[String]) -> Result<Args, String> {
-    let mut values = Vec::new();
-    let mut flags = Vec::new();
-    let mut i = 0;
-    while i < rest.len() {
-      let arg = &rest[i];
-      if let Some(key) = arg.strip_prefix("--") {
-        if i + 1 < rest.len() && !rest[i + 1].starts_with("--") {
-          values.push((key.to_string(), rest[i + 1].clone()));
-          i += 2;
-        } else {
-          flags.push(key.to_string());
-          i += 1;
-        }
-      } else {
-        return Err(format!("unexpected argument {arg:?}"));
-      }
-    }
-    Ok(Args { values, flags })
-  }
-
-  fn get(&self, key: &str) -> Option<&str> {
-    self.values.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
-  }
-
-  fn has(&self, key: &str) -> bool {
-    self.flags.iter().any(|f| f == key)
-  }
+struct Passed {
+  outcomes: Vec<ReplayOutcome>,
+  seed: Option<String>,
 }
 
-fn generated_seed() -> String {
-  let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-  format!("0x{nanos:x}")
+fn nanos_since_epoch() -> u128 {
+  SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
 }
 
-fn make_driver(broken: bool) -> CounterDriver {
-  if broken {
-    CounterDriver::faulty()
-  } else {
-    CounterDriver::new()
+fn sidecar_options(args: &Args) -> Result<SidecarOptions, String> {
+  Ok(SidecarOptions {
+    command: args.require("driver-cmd")?.parse()?,
+    init_timeout: Duration::from_millis(args.integer("init-timeout-ms", 1, DEFAULT_INIT_TIMEOUT_MS)?),
+    step_timeout: Duration::from_millis(args.integer("step-timeout-ms", 1, DEFAULT_STEP_TIMEOUT_MS)?),
+    restart_per_trace: args.has("restart-per-trace"),
+  })
+}
+
+fn replay(
+  traces: Result<Vec<ItfTrace>, ReadTracesError>,
+  options: &SidecarOptions,
+  seed: Option<String>,
+) -> Result<Passed, Failure> {
+  let replayed = match traces {
+    | Ok(traces) => replay_traces(&traces, options),
+    | Err(ReadTracesError::State(error)) => Err(error.into()),
+    | Err(ReadTracesError::File(e)) => return Err(Failure::Stopped(e.to_string())),
+  };
+  match replayed {
+    | Ok(outcomes) => Ok(Passed { outcomes, seed }),
+    | Err(failure) => Err(Failure::Replay { failure, seed }),
   }
 }
 
-fn fail(message: &str) -> ExitCode {
-  eprintln!("quint-connector: FAILED: {message}");
-  ExitCode::from(1)
-}
+fn run_command(args: &Args) -> Result<Passed, Failure> {
+  let options = sidecar_options(args).map_err(Failure::Usage)?;
+  let spec = PathBuf::from(args.require("spec").map_err(Failure::Usage)?);
+  let main_module = args.require("main").map_err(Failure::Usage)?;
+  let max_samples = args.integer("max-samples", 0, 10).map_err(Failure::Usage)?;
+  let max_steps = args.integer("max-steps", 0, 10).map_err(Failure::Usage)?;
+  let n_traces = args.integer("n-traces", 1, 10).map_err(Failure::Usage)?;
+  let generated = format!("0x{:x}", nanos_since_epoch());
+  let seed = resolve_seed(args.get("seed"), std::env::var("QUINT_SEED").ok().as_deref(), &generated)
+    .map_err(|e| Failure::Usage(format!("invalid seed: {e}")))?;
 
-fn run_command(args: &Args) -> ExitCode {
-  let spec = match args.get("spec") {
-    | Some(s) => PathBuf::from(s),
-    | None => {
-      eprintln!("{}", usage());
-      return ExitCode::from(2);
-    },
-  };
-  if args.get("driver").is_some_and(|d| d != "counter") {
-    return fail("Phase 1 only supports --driver counter");
-  }
-  let main_module = args.get("main").unwrap_or("counter").to_string();
-  let max_samples: u32 = match args.get("max-samples").unwrap_or("10").parse() {
-    | Ok(n) => n,
-    | Err(_) => return fail("--max-samples must be a non-negative integer"),
-  };
-  let max_steps: u32 = match args.get("max-steps").unwrap_or("10").parse() {
-    | Ok(n) => n,
-    | Err(_) => return fail("--max-steps must be a non-negative integer"),
-  };
-  let n_traces: u32 = match args.get("n-traces").unwrap_or("10").parse() {
-    | Ok(n) => n,
-    | Err(_) => return fail("--n-traces must be a non-negative integer"),
-  };
-  if n_traces == 0 {
-    return fail("--n-traces must be at least 1; zero traces would vacuously pass");
-  }
-  let quint_bin = args.get("quint").unwrap_or("quint").to_string();
-  let seed = match resolve_seed(args.get("seed"), std::env::var("QUINT_SEED").ok().as_deref(), &generated_seed()) {
-    | Ok(seed) => seed,
-    | Err(e) => return fail(&format!("invalid seed: {e}")),
-  };
-
-  let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-  let out_dir = std::env::temp_dir().join(format!("quint-connector-{}-{nanos:x}", std::process::id()));
-  let traces = match generate_traces(&GenerateTracesArgs {
-    quint_bin: &quint_bin,
+  let out_dir = std::env::temp_dir().join(format!("quint-connector-{}-{:x}", std::process::id(), nanos_since_epoch()));
+  let files = generate_traces(&GenerateTracesArgs {
+    quint_bin: args.get("quint").unwrap_or("quint"),
     spec_path: &spec,
-    main_module: &main_module,
+    main_module,
     seed: &seed,
     max_samples,
     max_steps,
     n_traces,
     out_dir: &out_dir,
-  }) {
-    | Ok(traces) => traces,
-    | Err(e) => return fail(&format!("{e}")),
-  };
-
-  let config = CounterDriver::config();
-  let mut replayed = 0usize;
-  for (trace_index, path) in traces.iter().enumerate() {
-    let text = match std::fs::read_to_string(path) {
-      | Ok(text) => text,
-      | Err(e) => return fail(&format!("cannot read generated trace {}: {e}", path.display())),
-    };
-    let trace = match parse_trace(&text) {
-      | Ok(trace) => trace,
-      | Err(e) => return fail(&format!("trace {trace_index} ({}): unreadable: {e}", path.display())),
-    };
-    let mut driver = make_driver(args.has("broken"));
-    match replay_trace(&trace, &mut driver, &config, trace_index) {
-      | Ok(outcome) => {
-        replayed += 1;
-        println!("trace {trace_index}: pass ({} steps checked)", outcome.steps_checked);
-      },
-      | Err(e) => {
-        return fail(&format!("trace {trace_index}: {e}"));
-      },
-    }
-  }
-  let _ = std::fs::remove_dir_all(&out_dir);
-  println!("pass: {replayed} trace(s) replayed, seed {seed}");
-  ExitCode::SUCCESS
+  });
+  let traces = files.map(|files| read_traces(&files));
+  remove_generated(&out_dir);
+  let traces = traces.map_err(|e| Failure::Stopped(format!("{e} (seed {seed})")))?;
+  replay(traces, &options, Some(seed))
 }
 
-fn replay_file_command(args: &Args) -> ExitCode {
-  let trace_path = match args.get("trace") {
-    | Some(s) => PathBuf::from(s),
-    | None => {
-      eprintln!("{}", usage());
-      return ExitCode::from(2);
-    },
-  };
-  if args.get("driver").is_some_and(|d| d != "counter") {
-    return fail("Phase 1 only supports --driver counter");
+/// The seed reproduces the traces, so they are not kept.
+fn remove_generated(out_dir: &Path) {
+  if out_dir.exists() {
+    if let Err(e) = std::fs::remove_dir_all(out_dir) {
+      eprintln!("quint-connector: cannot remove {}: {e}", out_dir.display());
+    }
   }
-  // Note: Quint is deliberately never invoked here. This is the
-  // deterministic regression mode.
-  let trace = match read_trace_file(&trace_path) {
-    | Ok(trace) => trace,
-    | Err(e) => return fail(&format!("{e}")),
-  };
-  let config = CounterDriver::config();
-  let mut driver = make_driver(args.has("broken"));
-  match replay_trace(&trace, &mut driver, &config, 0) {
-    | Ok(outcome) => {
-      println!("pass: {} ({} steps checked, no Quint invoked)", trace_path.display(), outcome.steps_checked);
-      ExitCode::SUCCESS
-    },
-    | Err(ReplayError::Divergence(d)) => fail(&format!("{d}")),
-    | Err(e) => fail(&format!("{}: {e}", trace_path.display())),
+}
+
+fn replay_file_command(args: &Args) -> Result<Passed, Failure> {
+  let options = sidecar_options(args).map_err(Failure::Usage)?;
+  let seed = args.get("seed").map(str::to_string);
+  if let Some(seed) = &seed {
+    validate_seed(seed).map_err(|e| Failure::Usage(format!("invalid seed: {e}")))?;
   }
+  args.require("trace").map_err(Failure::Usage)?;
+  let paths: Vec<PathBuf> = args.get_all("trace").map(PathBuf::from).collect();
+  // Quint is never invoked here. This is the deterministic regression mode.
+  let files = find_trace_files(&paths).map_err(|e| Failure::Stopped(e.to_string()))?;
+  replay(read_traces(&files), &options, seed)
+}
+
+fn print_passed(passed: &Passed, as_json: bool) {
+  let seed = passed.seed.as_deref();
+  if as_json {
+    println!("{}", report::pass(&passed.outcomes, seed));
+    return;
+  }
+  for outcome in &passed.outcomes {
+    println!("trace {}: pass ({} steps checked)", outcome.trace_index, outcome.steps_checked);
+  }
+  println!("pass: {} trace(s) replayed{}", passed.outcomes.len(), seed_suffix(seed));
+}
+
+fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool) {
+  eprintln!("quint-connector: FAILED: {}{}", failure.error, seed_suffix(seed));
+  if let Some(cleanup) = &failure.cleanup {
+    eprintln!("quint-connector: the driver also failed to shut down: {cleanup}");
+  }
+  if as_json {
+    println!("{}", report::fail(&failure.error, seed));
+  }
+}
+
+fn seed_suffix(seed: Option<&str>) -> String {
+  seed.map(|seed| format!(" (seed {seed})")).unwrap_or_default()
 }
 
 fn main() -> ExitCode {
   let argv: Vec<String> = std::env::args().skip(1).collect();
-  if argv.is_empty() {
-    eprintln!("{}", usage());
-    return ExitCode::from(2);
-  }
-  let (subcommand, rest) = argv.split_first().unwrap();
-  let args = match Args::parse(rest) {
-    | Ok(args) => args,
-    | Err(e) => {
-      eprintln!("quint-connector: {e}\n{}", usage());
+  let (command, options): (fn(&Args) -> _, _) = match argv.first().map(String::as_str) {
+    | Some("run") => (run_command, &RUN_OPTIONS),
+    | Some("replay-file") => (replay_file_command, &REPLAY_FILE_OPTIONS),
+    | other => {
+      if let Some(other) = other {
+        eprintln!("quint-connector: unknown subcommand {other:?}");
+      }
+      eprintln!("{}", usage());
       return ExitCode::from(2);
     },
   };
-  match subcommand.as_str() {
-    | "run" => run_command(&args),
-    | "replay-file" => replay_file_command(&args),
-    | other => {
-      eprintln!("quint-connector: unknown subcommand {other:?}\n{}", usage());
+  if let Err(e) = kill_drivers_on_signal() {
+    eprintln!("quint-connector: cannot handle signals: {e}");
+    return ExitCode::from(1);
+  }
+  let mut as_json = false;
+  let result = Args::parse(&argv[1..], &[&DRIVER_OPTIONS, options]).map_err(Failure::Usage).and_then(|args| {
+    as_json = args.has("json");
+    command(&args)
+  });
+  match result {
+    | Ok(passed) => {
+      print_passed(&passed, as_json);
+      ExitCode::SUCCESS
+    },
+    | Err(Failure::Usage(message)) => {
+      eprintln!("quint-connector: {message}\n{}", usage());
       ExitCode::from(2)
+    },
+    | Err(Failure::Stopped(message)) => {
+      eprintln!("quint-connector: FAILED: {message}");
+      ExitCode::from(1)
+    },
+    | Err(Failure::Replay { failure, seed }) => {
+      print_replay_failure(&failure, seed.as_deref(), as_json);
+      ExitCode::from(1)
     },
   }
 }

@@ -33,7 +33,8 @@ sends it the specification state.
   writes replies to its stdout.
 - A message is one JSON object on one line, in UTF-8 without a byte order
   mark, ended by `\n`. A `\r` before the `\n` is accepted. An empty line
-  is malformed, and so is a last line without `\n`.
+  is malformed, and so is a last line without `\n`. The core also rejects a
+  reply of more than 64 MiB as malformed.
 - The core sends one request and waits for its reply before it sends the
   next one. The driver writes exactly one reply for each request, after it
   has read that request, and writes nothing else.
@@ -176,10 +177,12 @@ adapter library prevents this by writing to stdout only in its request loop.
 
 After a malformed reply, the end of stdout, or a timeout, the core sends
 nothing more and kills the driver process and, where the platform allows it,
-its child processes. It does the same when the driver has not exited in time
-after `shutdown`, so no driver is left running when the core exits. A failure during the
-cleanup after a failed replay goes to stderr and does not replace the
-reported failure.
+its child processes. It does the same for a driver that speaks another
+`protocol_version`, for a failed `shutdown`, and when SIGINT or SIGTERM
+stops the core. If a driver exits as required after a failed replay, the core
+still kills the child processes that it left. No driver is therefore left running when the core exits. A
+failure during the cleanup after a failed replay goes to stderr and does not
+replace the reported failure.
 
 ### 5.1 Timeouts
 
@@ -212,7 +215,9 @@ writes one JSON object to stdout. Values in it use the encoding in
 The exit code is 0 for a pass and non-zero for anything else. If the core
 stops before it can replay, for example because Quint is missing, there is
 no trace to replay, or an option is wrong, it writes only a message to
-stderr.
+stderr. A file that is not an ITF document, or whose `status` is not `"ok"`,
+is not a trace to replay. The core reads every trace before it starts the driver, so
+an `UnreadableStep` in any trace is reported first.
 
 ## 6. Several traces
 
@@ -221,6 +226,12 @@ stops at the first trace that fails. With `--restart-per-trace`, the core
 starts a new process for each trace instead, with a full exchange from
 `hello` to `shutdown`. Use it when the implementation cannot be reset within
 a process. `trace_index` keeps counting across processes.
+
+`trace_index` is the position in the run. `replay-file` takes the `--trace`
+options in order. A directory stands for the files directly in it whose
+names end in `.itf.json`, and it must have at least one. They are in the
+order of their names, with numbers compared as numbers, so `t_2.itf.json`
+comes before `t_10.itf.json`.
 
 ## 7. Command line
 

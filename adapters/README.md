@@ -18,5 +18,9 @@ and its nondet picks into implementation calls) and `project` (extract
 the implementation state into a comparable shape). No adapter reads ITF
 files, invokes Quint, or compares states.
 
+`cli/examples/` has the reference drivers in Rust. `counter_driver.rs` and
+`values_driver.rs` run the two conformance suites, each with a `--broken`
+variant, and `serve/mod.rs` is the request loop that they share.
+
 Every adapter must pass the conformance set. See
 `spec/conformance/README.md` for how to run it.

@@ -23,6 +23,28 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: Replay without Quint and without a network
+        run: |
+          sudo unshare --net env PATH=/usr/bin:/bin bash -euo pipefail -c '
+            if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
+            ./target/debug/quint-connector replay-file --trace spec/conformance \
+              --driver-cmd ./target/debug/examples/counter_driver
+            ./target/debug/quint-connector replay-file --trace spec/conformance/values \
+              --driver-cmd ./target/debug/examples/values_driver'
+
+  # Stopping a process tree and starting a batch file differ on Windows.
+  windows:
+    name: Rust tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - run: cargo test --workspace
 
   quint:
     name: Quint specs and replay
@@ -57,19 +79,20 @@ jobs:
       - name: Check the inventory sample specification and traces
         run: examples/inventory/check.sh
       - name: Build the CLI
-        run: cargo build --release --package quint-connector-cli
+        run: cargo build --release --package quint-connector-cli --bins --examples
       - name: Replay with the built CLI
         run: |
-          ./target/release/quint-connector replay-file --trace spec/conformance/counter_0.itf.json
-          ./target/release/quint-connector run --spec spec/counter.qnt --main counter --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10
-          if ./target/release/quint-connector replay-file --trace spec/conformance/counter_0.itf.json --broken; then
+          driver=./target/release/examples/counter_driver
+          run=(./target/release/quint-connector run --spec spec/counter.qnt --main counter --seed 0x51ab --max-samples 10 --max-steps 10 --n-traces 10)
+          "${run[@]}" --driver-cmd "$driver"
+          if "${run[@]}" --driver-cmd "$driver --broken"; then
             echo "broken counter must fail" >&2
             exit 1
           fi
       - name: Smoke-test cargo install
         run: |
           cargo install --path cli --locked
-          quint-connector replay-file --trace spec/conformance/counter_0.itf.json
+          quint-connector replay-file --trace spec/conformance/counter_0.itf.json --driver-cmd ./target/release/examples/counter_driver
 
   java:
     name: Java adapter (Java ${{ matrix.java }})

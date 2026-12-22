@@ -5,9 +5,10 @@
 //! error, and the trace is unreadable. Nothing is coerced, truncated,
 //! or silently dropped.
 
+use super::json::parse_json;
 use super::value::QuintValue;
 use num_bigint::BigInt;
-use serde_json::Value as Json;
+use serde_json::{json, Value as Json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
@@ -24,6 +25,31 @@ impl fmt::Display for ItfError {
 }
 
 impl std::error::Error for ItfError {}
+
+/// Why a trace document could not be turned into an [`ItfTrace`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TraceError {
+  /// The document is not a usable ITF trace, so there is nothing to
+  /// replay.
+  Document(ItfError),
+  /// One state cannot be read. `action` is the action of that state, when
+  /// it is known.
+  State { step_index: usize, action: Option<String>, reason: ItfError },
+}
+
+impl fmt::Display for TraceError {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match self {
+      | TraceError::Document(e) => write!(f, "{e}"),
+      | TraceError::State { step_index, action: None, reason } => write!(f, "step {step_index}: {reason}"),
+      | TraceError::State { step_index, action: Some(action), reason } => {
+        write!(f, "step {step_index} action {action}: {reason}")
+      },
+    }
+  }
+}
+
+impl std::error::Error for TraceError {}
 
 fn err<T>(msg: impl Into<String>) -> Result<T, ItfError> {
   Err(ItfError(msg.into()))
@@ -48,6 +74,16 @@ pub fn decode_value(json: &Json) -> Result<QuintValue, ItfError> {
   }
 }
 
+/// `BigInt::from_str` alone is too lenient: it accepts `+5` and `1_000`.
+fn decode_integer(text: &str) -> Option<BigInt> {
+  let digits = text.strip_prefix('-').unwrap_or(text);
+  let has_leading_zero = digits.len() > 1 && digits.starts_with('0');
+  if has_leading_zero || !digits.bytes().all(|b| b.is_ascii_digit()) {
+    return None;
+  }
+  BigInt::from_str(text).ok()
+}
+
 fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, ItfError> {
   // Tagged forms first.
   if let Some(tagged) = fields.get("#bigint") {
@@ -58,9 +94,10 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
       | Json::String(s) => s,
       | _ => return err("#bigint value must be a string"),
     };
-    let n =
-      BigInt::from_str(text).map_err(|_| ItfError(format!("#bigint value is not a decimal integer: {text:?}")))?;
-    return Ok(QuintValue::Int(n));
+    return match decode_integer(text) {
+      | Some(n) => Ok(QuintValue::Int(n)),
+      | None => err(format!("#bigint value is not a decimal integer: {text:?}")),
+    };
   }
   if let Some(items) = fields.get("#tup") {
     if fields.len() != 1 {
@@ -141,6 +178,39 @@ fn decode_object(fields: &serde_json::Map<String, Json>) -> Result<QuintValue, I
   Ok(QuintValue::Record(record))
 }
 
+/// Encode a Quint value as JSON, the inverse of [`decode_value`].
+pub fn encode_value(value: &QuintValue) -> Json {
+  match value {
+    | QuintValue::Int(n) => json!({"#bigint": n.to_string()}),
+    | QuintValue::Bool(b) => json!(b),
+    | QuintValue::Str(s) => json!(s),
+    | QuintValue::Tup(items) => json!({"#tup": items.iter().map(encode_value).collect::<Vec<_>>()}),
+    | QuintValue::Set(items) => json!({"#set": items.iter().map(encode_value).collect::<Vec<_>>()}),
+    | QuintValue::Map(entries) => {
+      let pairs: Vec<_> = entries.iter().map(|(k, v)| json!([encode_value(k), encode_value(v)])).collect();
+      json!({"#map": pairs})
+    },
+    | QuintValue::Record(fields) => encode_fields(fields),
+    | QuintValue::Variant { tag, value } => json!({"tag": tag, "value": encode_value(value)}),
+  }
+}
+
+/// Encode named values, such as picks or a state, as one JSON object.
+pub fn encode_fields(fields: &BTreeMap<String, QuintValue>) -> Json {
+  Json::Object(fields.iter().map(|(name, value)| (name.clone(), encode_value(value))).collect())
+}
+
+/// Decode a JSON object of named values, such as picks or a state.
+pub fn decode_fields(fields: &serde_json::Map<String, Json>) -> Result<BTreeMap<String, QuintValue>, ItfError> {
+  fields
+    .iter()
+    .map(|(name, value)| match decode_value(value) {
+      | Ok(value) => Ok((name.clone(), value)),
+      | Err(e) => err(format!("{name}: {}", e.0)),
+    })
+    .collect()
+}
+
 /// One decoded state of an ITF trace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItfState {
@@ -170,68 +240,63 @@ pub struct ItfTrace {
 /// Parse an ITF trace document (already read as text; reading the file
 /// is the shell's job) into an [`ItfTrace`].
 ///
-/// Fail-closed: a document that is not valid JSON, has a non-`"ok"`
-/// status, has zero states, or has a state without `mbt::actionTaken`
-/// is unreadable.
-pub fn parse_trace(text: &str) -> Result<ItfTrace, ItfError> {
-  let json: Json = serde_json::from_str(text).map_err(|e| ItfError(format!("trace is not valid JSON: {e}")))?;
-  let top = match &json {
+/// Fail-closed: a document that is not valid JSON, has a repeated key,
+/// has a non-`"ok"` status, or has a state without its `mbt::` metadata is
+/// unreadable. A trace without states parses, and the replay rejects it
+/// with `EmptyTrace`.
+pub fn parse_trace(text: &str) -> Result<ItfTrace, TraceError> {
+  let (source, states_json) = parse_document(text).map_err(TraceError::Document)?;
+  let states = states_json.iter().enumerate().map(|(position, state)| decode_state(state, position));
+  Ok(ItfTrace { source, states: states.collect::<Result<_, _>>()? })
+}
+
+fn parse_document(text: &str) -> Result<(Option<String>, Vec<Json>), ItfError> {
+  let mut json = parse_json(text).map_err(|e| ItfError(format!("trace is not valid JSON: {e}")))?;
+  let top = match &mut json {
     | Json::Object(top) => top,
     | _ => return err("an ITF trace must be a JSON object"),
   };
   let source = top.get("#meta").and_then(|m| m.get("source")).and_then(|s| s.as_str()).map(|s| s.to_string());
-  if let Some(meta) = top.get("#meta") {
-    if let Some(status) = meta.get("status") {
-      if status.as_str() != Some("ok") {
-        return err(format!("trace status is not \"ok\": {status}"));
-      }
+  if let Some(status) = top.get("#meta").and_then(|m| m.get("status")) {
+    if status.as_str() != Some("ok") {
+      return err(format!("trace status is not \"ok\": {status}"));
     }
   }
-  let states_json = match top.get("states") {
-    | Some(Json::Array(states)) => states,
-    | _ => return err("an ITF trace must have a \"states\" array"),
-  };
-  if states_json.is_empty() {
-    return err("an ITF trace with zero states is unreadable");
+  match top.remove("states") {
+    | Some(Json::Array(states)) => Ok((source, states)),
+    | _ => err("an ITF trace must have a \"states\" array"),
   }
-  let mut states = Vec::with_capacity(states_json.len());
-  for (position, state_json) in states_json.iter().enumerate() {
-    states.push(decode_state(state_json, position)?);
-  }
-  Ok(ItfTrace { source, states })
 }
 
-fn decode_state(json: &Json, position: usize) -> Result<ItfState, ItfError> {
-  let fields = match json {
-    | Json::Object(fields) => fields,
-    | _ => return err(format!("state {position} is not a JSON object")),
+fn decode_state(json: &Json, position: usize) -> Result<ItfState, TraceError> {
+  let unreadable = |action: Option<&String>, reason: String| TraceError::State {
+    step_index: position,
+    action: action.cloned(),
+    reason: ItfError(reason),
+  };
+  let Json::Object(fields) = json else {
+    return Err(unreadable(None, "the state is not a JSON object".to_string()));
   };
   let index =
     fields.get("#meta").and_then(|m| m.get("index")).and_then(|i| i.as_u64()).map(|i| i as usize).unwrap_or(position);
   let action = match fields.get("mbt::actionTaken") {
-        Some(Json::String(s)) if !s.is_empty() => s.clone(),
-        _ => {
-            return err(format!(
-                "state {position} has no usable mbt::actionTaken; quint test traces carry no mbt:: metadata and cannot be replayed in run mode"
-            ))
-        }
-    };
-  let mut picks = BTreeMap::new();
-  match fields.get("mbt::nondetPicks") {
-    | None => {},
-    | Some(Json::Object(pick_fields)) => {
-      for (name, value) in pick_fields {
-        picks.insert(name.clone(), decode_value(value)?);
-      }
+    | Some(Json::String(action)) if !action.is_empty() => action,
+    | _ => {
+      let reason = "the state has no usable mbt::actionTaken; quint test traces carry no mbt:: metadata and cannot be \
+                    replayed in run mode";
+      return Err(unreadable(None, reason.to_string()));
     },
-    | Some(_) => return err(format!("state {position}: mbt::nondetPicks must be an object")),
-  }
-  let mut state = BTreeMap::new();
-  for (key, value) in fields {
-    if key == "#meta" || key.starts_with("mbt::") {
-      continue;
-    }
-    state.insert(key.clone(), decode_value(value)?);
-  }
-  Ok(ItfState { index, action, picks, state })
+  };
+  let unreadable = |reason: String| unreadable(Some(action), reason);
+  let picks = match fields.get("mbt::nondetPicks") {
+    | Some(Json::Object(picks)) => {
+      decode_fields(picks).map_err(|e| unreadable(format!("mbt::nondetPicks: {}", e.0)))?
+    },
+    | Some(_) => return Err(unreadable("mbt::nondetPicks must be an object".to_string())),
+    | None => return Err(unreadable("the state has no mbt::nondetPicks".to_string())),
+  };
+  let mut variables = fields.clone();
+  variables.retain(|key, _| key != "#meta" && !key.starts_with("mbt::"));
+  let state = decode_fields(&variables).map_err(|e| unreadable(e.0))?;
+  Ok(ItfState { index, action: action.clone(), picks, state })
 }
