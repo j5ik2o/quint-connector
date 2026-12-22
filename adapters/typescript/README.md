@@ -251,8 +251,11 @@ argument of `runDriver`.
 - **The end of the test process.** On Linux and macOS, a small `/bin/sh` process
   watches the test process during the replay. If the test process ends in any
   way, the shell stops the program, and the program stops Quint and the driver.
-  Windows has no such watcher. There, the program goes on. It stops the driver
-  at `initTimeoutMs` or `stepTimeoutMs`, and it ends after the last trace.
+  Windows has no such watcher. There, Ctrl+C in the terminal also stops all of
+  them. If something kills the test process, the program and Quint end with it,
+  and the driver ends after its current request. A driver that hangs goes on
+  without a time limit. In both cases, directories with the name
+  `quint-connector-*` can stay in the temporary directory.
 
 The other options are `seed` and `restartPerTrace`, and for `run` also
 `maxSamples`, `maxSteps`, `traceCount`, and `quint`, the path of Quint. The
