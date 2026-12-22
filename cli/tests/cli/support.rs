@@ -114,6 +114,16 @@ impl Output {
   }
 }
 
+/// The signals that end the core, with their numbers. SIGHUP is not one of
+/// them if this process ignores it, because the core inherits that.
+#[cfg(unix)]
+pub fn ending_signals() -> Vec<(&'static str, i32)> {
+  let hangup = Command::new("/bin/sh").args(["-c", "kill -HUP $$"]).status().unwrap();
+  let mut signals = vec![("HUP", 1), ("INT", 2), ("TERM", 15)];
+  signals.retain(|(name, _)| *name != "HUP" || !hangup.success());
+  signals
+}
+
 /// A run of `quint-connector`. The output goes to files: a driver that is
 /// left running would keep a pipe open and block the test.
 pub struct Run<'a> {

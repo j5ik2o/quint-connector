@@ -70,7 +70,12 @@ fn a_signal_to_the_test_process_kills_quint_and_removes_the_traces() {
     panic!("Quint must hang: {:?}", replay.run(&Simulation::new("s.qnt", "s").quint(quint)));
   }
 
+  // The process below inherits an ignored SIGHUP, and then does not end.
+  let ignores_hangup = Command::new("/bin/sh").args(["-c", "kill -HUP $$"]).status().unwrap().success();
   for (name, number) in [("-HUP", 1), ("-INT", 2), ("-TERM", 15)] {
+    if name == "-HUP" && ignores_hangup {
+      continue;
+    }
     let directory = std::env::temp_dir().join(format!("quint-connector-signal-{}{name}", std::process::id()));
     let temporary = directory.join("tmp");
     fs::create_dir_all(&temporary).unwrap();

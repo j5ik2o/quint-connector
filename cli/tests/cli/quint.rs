@@ -26,9 +26,10 @@ fn start_hanging(core: Command, scratch: &Scratch) -> Run<'_> {
 #[cfg(unix)]
 #[test]
 fn a_signal_to_the_core_kills_quint_and_a_process_without_a_parent_and_removes_the_traces() {
+  use crate::support::ending_signals;
   use std::os::unix::process::ExitStatusExt;
 
-  for (name, signal) in [("HUP", 1), ("INT", 2), ("TERM", 15)] {
+  for (name, signal) in ending_signals() {
     let scratch = Scratch::new();
     let mut run = start_hanging(core(), &scratch);
     assert_eq!(scratch.temporary_files(), 1);
