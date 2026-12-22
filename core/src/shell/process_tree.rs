@@ -4,11 +4,13 @@
 //! On Unix each child leads a process group of its own. On Windows it is in
 //! a job object of its own.
 
+use super::trace_directory::remove_all;
 use process_wrap::std::{ChildWrapper, CommandWrap};
 #[cfg(unix)]
 use rustix::process::WaitIdOptions;
 use std::io::{Error, Read, Result};
 use std::process::{ChildStdin, ChildStdout, Command, ExitStatus, Output, Stdio};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 /// A running child process. Dropping it kills the whole tree, unless it was
@@ -66,8 +68,7 @@ impl ProcessTree {
 impl Drop for ProcessTree {
   fn drop(&mut self) {
     if self.released {
-      #[cfg(unix)]
-      running_groups().remove(&self.child.id());
+      running_trees().remove(&self.child.id());
       let _ = self.child.inner_mut().wait();
       return;
     }
@@ -104,9 +105,37 @@ fn read_to_end(mut pipe: impl Read) -> Result<Vec<u8>> {
   Ok(bytes)
 }
 
-#[cfg(not(unix))]
+/// The job objects that run now, for the handler of console events. The key is
+/// the process ID of the child.
+#[cfg(windows)]
+type Trees = std::collections::BTreeMap<u32, process_wrap::std::JobObjectHandle>;
+
+/// The process groups that run now, for the signal handler. A group is
+/// removed before its leader is reaped. After that the system can give the
+/// same ID to another group.
+#[cfg(unix)]
+type Trees = std::collections::BTreeSet<u32>;
+
+static RUNNING_TREES: Mutex<Trees> = Mutex::new(Trees::new());
+
+fn running_trees() -> MutexGuard<'static, Trees> {
+  RUNNING_TREES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(windows)]
 fn spawn(command: &mut CommandWrap) -> Result<Box<dyn ChildWrapper>> {
-  command.spawn()
+  use process_wrap::std::JobObjectChild;
+
+  // Locked across the spawn, so that a console event cannot miss the new job.
+  let mut trees = running_trees();
+  let mut child = command.spawn()?;
+  let Some(job) = (&*child as &dyn std::any::Any).downcast_ref::<JobObjectChild>().map(|child| child.job_handle())
+  else {
+    let _ = child.start_kill();
+    return Err(Error::other("the process is not in a job object"));
+  };
+  trees.insert(child.id(), job.clone());
+  Ok(child)
 }
 
 #[cfg(not(unix))]
@@ -119,30 +148,12 @@ fn try_wait(child: &mut dyn ChildWrapper) -> Result<Option<ExitStatus>> {
   child.inner_mut().try_wait()
 }
 
-#[cfg(not(unix))]
-fn kill_all(child: &mut dyn ChildWrapper) {
-  let _ = child.start_kill();
-  let _ = child.inner_mut().start_kill();
-}
-
-/// The process groups that run now, for the signal handler. A group is
-/// removed before its leader is reaped. After that the system can give the
-/// same ID to another group.
-#[cfg(unix)]
-static RUNNING_GROUPS: std::sync::Mutex<std::collections::BTreeSet<u32>> =
-  std::sync::Mutex::new(std::collections::BTreeSet::new());
-
-#[cfg(unix)]
-fn running_groups() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<u32>> {
-  RUNNING_GROUPS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 #[cfg(unix)]
 fn spawn(command: &mut CommandWrap) -> Result<Box<dyn ChildWrapper>> {
   // Locked across the spawn, so that a signal cannot miss the new process.
-  let mut groups = running_groups();
+  let mut trees = running_trees();
   let child = command.spawn()?;
-  groups.insert(child.id());
+  trees.insert(child.id());
   Ok(child)
 }
 
@@ -157,7 +168,7 @@ fn try_wait(child: &mut dyn ChildWrapper) -> Result<Option<ExitStatus>> {
 }
 
 /// The exit status of a process, which stays unreaped. See
-/// [`RUNNING_GROUPS`].
+/// [`Trees`].
 #[cfg(unix)]
 fn peek_status(child: &dyn ChildWrapper, options: WaitIdOptions) -> Result<Option<ExitStatus>> {
   use rustix::process::{waitid, Pid, WaitId};
@@ -175,13 +186,12 @@ fn peek_status(child: &dyn ChildWrapper, options: WaitIdOptions) -> Result<Optio
   Ok(raw.map(ExitStatus::from_raw))
 }
 
-#[cfg(unix)]
 fn kill_all(child: &mut dyn ChildWrapper) {
-  let mut groups = running_groups();
-  // The group first: it lives as long as its leader is not reaped.
+  let mut trees = running_trees();
+  // The tree first: a process group lives as long as its leader is not reaped.
   let _ = child.start_kill();
   let _ = child.inner_mut().start_kill();
-  groups.remove(&child.id());
+  trees.remove(&child.id());
 }
 
 /// When this process gets SIGHUP, SIGINT, or SIGTERM, kill Quint, the driver,
@@ -192,44 +202,80 @@ fn kill_all(child: &mut dyn ChildWrapper) {
 /// A SIGHUP that this process ignores, for example because `nohup` started
 /// it, stays ignored.
 ///
-/// On Windows they share the console and get Ctrl-C themselves.
+/// On Windows, Ctrl-C, Ctrl-Break, and the end of the console do the same.
 ///
 /// The handler stays for the life of this process. Later calls do nothing.
 ///
 /// # Errors
 ///
-/// Returns an error when the signal handler cannot be installed.
+/// Returns an error when the handler cannot be installed.
 pub fn kill_processes_on_signal() -> Result<()> {
-  #[cfg(unix)]
-  {
-    use super::trace_directory::remove_all;
-    use nix::sys::signal::{killpg, Signal};
-    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
-
-    static INSTALLED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
-    let mut installed = INSTALLED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    if *installed {
-      return Ok(());
-    }
-    let mut handled = vec![SIGINT, SIGTERM];
-    if !ignores_sighup()? {
-      handled.push(SIGHUP);
-    }
-    let mut signals = signal_hook::iterator::Signals::new(handled)?;
+  static INSTALLED: Mutex<bool> = Mutex::new(false);
+  let mut installed = INSTALLED.lock().unwrap_or_else(PoisonError::into_inner);
+  if !*installed {
+    install_handler()?;
     *installed = true;
-    thread::spawn(move || {
-      if let Some(signal) = signals.forever().next() {
-        // Locked until this process ends, so that no new process starts.
-        let groups = running_groups();
-        for group in groups.iter() {
-          let _ = killpg(nix::unistd::Pid::from_raw(*group as i32), Signal::SIGKILL);
-        }
-        let _directories = remove_all();
-        let _ = signal_hook::low_level::emulate_default_handler(signal);
-      }
-    });
   }
   Ok(())
+}
+
+#[cfg(unix)]
+fn install_handler() -> Result<()> {
+  use nix::sys::signal::{killpg, Signal};
+  use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+
+  let mut handled = vec![SIGINT, SIGTERM];
+  if !ignores_sighup()? {
+    handled.push(SIGHUP);
+  }
+  let mut signals = signal_hook::iterator::Signals::new(handled)?;
+  thread::spawn(move || {
+    if let Some(signal) = signals.forever().next() {
+      // Locked until this process ends, so that no new process starts.
+      let trees = running_trees();
+      for group in trees.iter() {
+        let _ = killpg(nix::unistd::Pid::from_raw(*group as i32), Signal::SIGKILL);
+      }
+      let _directories = remove_all();
+      let _ = signal_hook::low_level::emulate_default_handler(signal);
+    }
+  });
+  Ok(())
+}
+
+#[cfg(windows)]
+fn install_handler() -> Result<()> {
+  use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+
+  // SAFETY: `end_on_console_event` is a function, so it lives as long as this
+  // process.
+  if unsafe { SetConsoleCtrlHandler(Some(end_on_console_event), 1) } == 0 {
+    return Err(Error::last_os_error());
+  }
+  Ok(())
+}
+
+/// Windows calls this in a thread of its own.
+#[cfg(windows)]
+unsafe extern "system" fn end_on_console_event(event: u32) -> i32 {
+  use windows_sys::Win32::{
+    Foundation::STATUS_CONTROL_C_EXIT,
+    System::Console::{CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT},
+  };
+
+  if !matches!(event, CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT) {
+    // Not handled here. The next handler gets it.
+    return 0;
+  }
+  // Locked until this process ends, so that no new process starts.
+  let trees = running_trees();
+  for job in trees.values() {
+    let _ = job.terminate(1);
+  }
+  let _directories = remove_all();
+  // The default handler does this too. Another handler of this process could
+  // keep it alive, and then the locks would block it forever.
+  std::process::exit(STATUS_CONTROL_C_EXIT)
 }
 
 #[cfg(unix)]

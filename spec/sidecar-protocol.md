@@ -199,7 +199,8 @@ After a malformed reply, the end of stdout, or a timeout, the core sends
 nothing more and kills the driver process and, where the platform allows it,
 its child processes. It does the same for a driver that speaks another
 `protocol_version`, for a failed `shutdown`, and when SIGHUP, SIGINT, or
-SIGTERM stops the core. If a driver exits as required after a failed replay, the core
+SIGTERM, or Ctrl-C, Ctrl-Break, or the end of the console on Windows, stops the
+core. If a driver exits as required after a failed replay, the core
 still kills the child processes that it left. No driver is therefore left running when the core exits. A
 failure during the cleanup after a failed replay goes to stderr and does not
 replace the reported failure.

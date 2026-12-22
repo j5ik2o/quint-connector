@@ -294,3 +294,36 @@ fn a_trace_without_states_fails() {
   assert_eq!(failure_and_reason(&output).0, json!({"kind": "EmptyTrace", "trace_index": 1}));
   assert_eq!(scratch.requests(), ["hello", "init:0", "step:0:1", "shutdown"]);
 }
+
+#[test]
+fn a_first_action_that_is_not_init_fails_before_the_driver_starts() {
+  let scratch = Scratch::new();
+  // The driver would fail trace 0 if it started.
+  let good = scratch.write("a.itf.json", &counter_trace(1).to_string());
+  let mut trace = counter_trace(1);
+  trace["states"][0]["mbt::actionTaken"] = json!("Increment");
+  let bad = scratch.write("b.itf.json", &trace.to_string());
+  let driver = faulty("init:0", "reply", r#"{"ok": false, "error": "no database"}"#);
+  let output = replay_file(&scratch, &[&good, &bad], &driver, &["--seed", "0x51ab"]).finish();
+  let (failure, reason) = failure_and_reason(&output);
+  let expected = json!({"kind": "UnreadableStep", "trace_index": 1, "step_index": 0, "action": "Increment"});
+  assert_eq!(failure, expected);
+  assert!(reason.contains(r#"must be "init""#), "{reason}");
+  assert_eq!(scratch.starts(), 0);
+}
+
+#[test]
+fn the_report_is_written_when_nobody_reads_stderr() {
+  let scratch = Scratch::new();
+  let trace = scratch.write("t.itf.json", &counter_trace(1).to_string());
+  let (reader, writer) = std::io::pipe().unwrap();
+  drop(reader);
+  let output = std::process::Command::new(env!("CARGO_BIN_EXE_quint-connector"))
+    .args(["replay-file", "--json", "--driver-cmd", "no-such-driver-program", "--trace"])
+    .arg(&trace)
+    .stderr(writer)
+    .output()
+    .unwrap();
+  let report: Json = serde_json::from_slice(&output.stdout).unwrap();
+  assert_eq!((output.status.code(), &report["failure"]["kind"]), (Some(1), &json!("DriverError")));
+}

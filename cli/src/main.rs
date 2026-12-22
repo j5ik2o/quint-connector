@@ -34,6 +34,7 @@ use quint_connector_core::shell::{
   find_trace_files, kill_processes_on_signal, new_traces, read_traces, seed_of_new_run, ReadTracesError,
 };
 use quint_connector_core::{ItfTrace, ReplayOutcome};
+use std::ffi::OsString;
 use std::fmt::Display;
 use std::io::Write;
 use std::path::PathBuf;
@@ -168,6 +169,12 @@ fn print_line(line: impl Display) {
   }
 }
 
+/// Write a message to stderr. Nobody may read it, and the report and the exit
+/// code still count.
+fn print_message(message: impl Display) {
+  let _ = writeln!(std::io::stderr().lock(), "{message}");
+}
+
 fn print_passed(passed: &Passed, as_json: bool) {
   let seed = passed.seed.as_deref();
   if as_json {
@@ -181,20 +188,26 @@ fn print_passed(passed: &Passed, as_json: bool) {
 }
 
 fn print_replay_failure(failure: &RunFailure, seed: Option<&str>, as_json: bool) {
-  eprintln!("quint-connector: FAILED: {}{}", failure.error, seed_suffix(seed));
+  print_message(format_args!("quint-connector: FAILED: {}{}", failure.error, seed_suffix(seed)));
   if let Some(cleanup) = &failure.cleanup {
-    eprintln!("quint-connector: the driver also failed to shut down: {cleanup}");
+    print_message(format_args!("quint-connector: the driver also failed to shut down: {cleanup}"));
   }
   if as_json {
     match report::fail(&failure.error, seed) {
       | Ok(report) => print_line(report),
-      | Err(e) => eprintln!("quint-connector: cannot write the report: {}", e.0),
+      | Err(e) => print_message(format_args!("quint-connector: cannot write the report: {}", e.0)),
     }
   }
 }
 
 fn main() -> ExitCode {
-  let argv: Vec<String> = std::env::args().skip(1).collect();
+  let argv: Vec<String> = match std::env::args_os().skip(1).map(OsString::into_string).collect() {
+    | Ok(argv) => argv,
+    | Err(argument) => {
+      print_message(format_args!("quint-connector: the argument {argument:?} is not valid Unicode"));
+      return ExitCode::from(2);
+    },
+  };
   if argv == ["--version"] {
     print_line(version());
     return ExitCode::SUCCESS;
@@ -204,14 +217,14 @@ fn main() -> ExitCode {
     | Some("replay-file") => (replay_file_command, &REPLAY_FILE_OPTIONS),
     | other => {
       if let Some(other) = other {
-        eprintln!("quint-connector: unknown subcommand {other:?}");
+        print_message(format_args!("quint-connector: unknown subcommand {other:?}"));
       }
-      eprintln!("{}", usage());
+      print_message(format_args!("{}", usage()));
       return ExitCode::from(2);
     },
   };
   if let Err(e) = kill_processes_on_signal() {
-    eprintln!("quint-connector: cannot handle signals: {e}");
+    print_message(format_args!("quint-connector: cannot handle signals: {e}"));
     return ExitCode::from(1);
   }
   let mut as_json = false;
@@ -225,11 +238,11 @@ fn main() -> ExitCode {
       ExitCode::SUCCESS
     },
     | Err(Failure::Usage(message)) => {
-      eprintln!("quint-connector: {message}\n{}", usage());
+      print_message(format_args!("quint-connector: {message}\n{}", usage()));
       ExitCode::from(2)
     },
     | Err(Failure::Stopped(message)) => {
-      eprintln!("quint-connector: FAILED: {message}");
+      print_message(format_args!("quint-connector: FAILED: {message}"));
       ExitCode::from(1)
     },
     | Err(Failure::Replay { failure, seed }) => {
