@@ -11,6 +11,16 @@ use serde::de::{Deserialize, Deserializer, Error, MapAccess, SeqAccess, Visitor}
 use serde_json::{Map, Number, Value as Json};
 use std::fmt;
 
+/// The only key of the object that `serde_json` shows to a parser in place of a
+/// number, if some crate of the program turns on its feature
+/// `arbitrary_precision`. The value is the text of the number.
+const NUMBER_KEY: &str = "$serde_json::private::Number";
+
+/// Whether that feature is on. Only then does a number keep its text.
+fn has_arbitrary_precision() -> bool {
+  "0.10".parse::<Number>().is_ok_and(|number| number.to_string() == "0.10")
+}
+
 /// Parse one JSON document. Fails for a repeated key.
 ///
 /// # Errors
@@ -76,6 +86,11 @@ impl<'de> Visitor<'de> for StrictVisitor {
         return Err(A::Error::custom(format!("repeated key {key:?}")));
       }
       object.insert(key, value);
+    }
+    if let (1, Some(Json::String(text))) = (object.len(), object.get(NUMBER_KEY)) {
+      if has_arbitrary_precision() {
+        return text.parse().map(Json::Number).map_err(A::Error::custom);
+      }
     }
     Ok(Json::Object(object))
   }

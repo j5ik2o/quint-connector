@@ -48,6 +48,20 @@ fn json_numbers_are_rejected_as_integers() {
   assert!(decode_value(&json!(-2)).is_err());
 }
 
+/// Another crate can turn on the feature `arbitrary_precision` of `serde_json`,
+/// which shows a number to a parser as an object. CI also runs this test with
+/// that feature.
+#[test]
+fn a_json_number_in_a_trace_is_unreadable_in_every_spelling() {
+  for number in ["1", "-1", "1.5", "1e3", "12345678901234567890123"] {
+    let error = parse_trace(&trace_text(&format!(r#""x": {number}"#), "{}")).unwrap_err();
+    assert!(error.to_string().contains("x: JSON numbers are not Quint values"), "{number}: {error}");
+    // In the metadata, a number is not a value, and it is accepted.
+    let text = format!(r##"{{"#meta": {{"timestamp": {number}}}, "states": []}}"##);
+    assert!(parse_trace(&text).is_ok(), "{number}");
+  }
+}
+
 #[test]
 fn set_map_tup_and_sum_types_decode() {
   assert_eq!(

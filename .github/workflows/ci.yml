@@ -37,6 +37,10 @@ jobs:
         run: |
           if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
       - run: cargo test --workspace
+      - name: Test the core as a program with arbitrary_precision compiles it
+        # Cargo gives the library the features that any crate of a user's
+        # program turns on, and this one changes how serde_json reads numbers.
+        run: cargo test --package quint-connector-core --features serde_json/arbitrary_precision
       - name: Replay without Quint and without a network
         run: |
           sudo unshare --net env PATH=/usr/bin:/bin bash -euo pipefail -c '
