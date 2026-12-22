@@ -11,7 +11,7 @@ Rust-only MBT framework by Informal Systems
 (https://github.com/quint-co/quint-connect). quint-connector is a
 separate project: one Rust core plus thin per-language adapters, so
 the same Quint specification can be replayed against Rust, Java, C#,
-C, and Flutter implementations.
+TypeScript, JavaScript, C, and Flutter implementations.
 
 ## The idea
 
@@ -55,15 +55,17 @@ quint-connector/
     examples/            # reference drivers for a separate process
   adapters/              # Layer 3: thin per-language adapters (Phase 2+)
     java/                # Java library for drivers, and a JUnit 5 helper
-    csharp/              # C# library for drivers, and an xUnit helper
     flutter/             # Dart library for drivers, and a helper for dart test and flutter test
+    csharp/              # C# library for drivers, and an xUnit helper
+    typescript/          # TypeScript and JavaScript library for drivers, and a test helper
   examples/counter/      # Rust Driver + State example (in-process mode)
     src/lib.rs
   examples/inventory/    # realistic sample: spec, traces, and guide (all languages)
   examples/rust/         # the inventory sample in Rust
   examples/java/         # the inventory sample in Java
-  examples/csharp/       # the inventory sample in C#
   examples/flutter/      # the inventory sample in Dart and Flutter
+  examples/csharp/       # the inventory sample in C#
+  examples/typescript/   # the inventory sample in TypeScript
 ```
 
 The Functional Core (`core/src/domain/`) contains no I/O, no
@@ -118,15 +120,17 @@ a driver, and reading a failure. Copy the implementation in your language:
 
 - [Rust](examples/rust/README.md)
 - [Java](examples/java/README.md), with JUnit 5
-- [C#](examples/csharp/README.md), with xUnit
 - [Dart and Flutter](examples/flutter/README.md), with `flutter test`
+- [C#](examples/csharp/README.md), with xUnit
+- [TypeScript](examples/typescript/README.md), with Vitest
 
 ## Usage
 
 `quint-connector` replays traces against a driver, a program that you
 write in the language of the implementation. In Java, a
 [library](adapters/java/README.md) does the communication, and you start the
-replay from a JUnit test. The driver answers the
+replay from a JUnit test. TypeScript and JavaScript have a
+[library](adapters/typescript/README.md) too, for use with Vitest. The driver answers the
 requests in [`spec/sidecar-protocol.md`](spec/sidecar-protocol.md) on its
 stdin and stdout.
 

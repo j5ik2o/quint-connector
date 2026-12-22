@@ -103,7 +103,7 @@ void main() {
 
   test('a replay ends with the core, without the wait for a process that is left', () async {
     final time = Stopwatch()..start();
-    await expectLater(runCore(cli, ['replay-file']), throwsNotRun('--trace is required'));
+    await expectLater(runCore(cli, ['replay-file']), throwsNotRun('--driver-cmd is required'));
     expect(time.elapsed, lessThan(const Duration(seconds: 4)));
   });
 

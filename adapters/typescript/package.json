@@ -1,0 +1,44 @@
+{
+  "name": "@j5ik2o/quint-connector",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Replay Quint traces against a TypeScript or JavaScript implementation.",
+  "license": "Apache-2.0 OR MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/j5ik2o/quint-connector.git",
+    "directory": "adapters/typescript"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc --project tsconfig.build.json",
+    "prepare": "npm run build",
+    "check": "tsc && biome check --error-on-warnings",
+    "test": "npm run build && npm run check && vitest run",
+    "test:quint": "npm run build && vitest run --config vitest.quint.config.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
