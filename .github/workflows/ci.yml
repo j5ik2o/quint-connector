@@ -48,6 +48,8 @@ jobs:
           quint test --backend typescript spec/counter.qnt
           quint test --backend typescript spec/replay.qnt
           quint test --backend typescript spec/conformance/counter.qnt
+      - name: Check the inventory sample specification and traces
+        run: examples/inventory/check.sh
       - name: Build the CLI
         run: cargo build --release --package quint-connector-cli
       - name: Replay with the built CLI
