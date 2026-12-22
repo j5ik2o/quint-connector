@@ -351,10 +351,29 @@ class DriverProcessTest {
     assertError(serve(picks -> new Steps(), HELLO, STEP).last());
   }
 
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "not JSON",
+        "{\"op\": \"hello\"}",
+        "{\"op\": \"init\", \"trace_index\": 0, \"picks\": {}}",
+      })
+  void helloCannotFollowAFailure(String first) {
+    Result result = serve(picks -> new Steps(), first, HELLO, INIT, SHUTDOWN);
+    for (String reply : result.replies().subList(0, 3)) {
+      assertError(reply);
+    }
+    assertEquals("{\"ok\": true}", result.last());
+    assertEquals(0, result.exitCode());
+  }
+
   @Test
   void helloAnswersAnotherVersionWithItsOwn() {
     String hello = "{\"op\": \"hello\", \"protocol_version\": 2, \"new_key\": null}";
-    Result result = serve(picks -> new Steps(), hello, SHUTDOWN);
+    Result result = serve(picks -> new Steps(), hello, INIT, HELLO, INIT, SHUTDOWN);
+    for (String reply : result.replies().subList(1, 4)) {
+      assertError(reply);
+    }
     assertEquals(
         "{\"ok\": true, \"protocol_version\": 1, \"compare_fields\": [\"total\"], \"known_actions\": [\"Add\"]}",
         result.replies().get(0));

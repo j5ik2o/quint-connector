@@ -12,6 +12,9 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
     // Weak, so that the implementations of earlier traces can be collected.
     private readonly ConditionalWeakTable<IDriver, object?> _usedDrivers = [];
 
+    // `hello` can only be the first request, also if that request failed.
+    private bool _awaitsHello = true;
+
     // The version that the core named in `hello`.
     private long? _coreVersion;
     private Trace? _trace;
@@ -74,6 +77,7 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
         catch (Exception e)
         {
             log.WriteLine(e);
+            _awaitsHello = false;
             AbandonTrace();
             var reason = string.IsNullOrWhiteSpace(e.Message) ? e.GetType().ToString() : e.Message;
             return (Encode(json =>
@@ -86,11 +90,12 @@ internal sealed class RequestLoop(DriverConfig config, Func<Picks, IDriver> init
 
     private byte[] Hello(Request.Hello request)
     {
-        if (_coreVersion is not null)
+        if (!_awaitsHello)
         {
-            throw new InvalidOperationException("hello was already answered");
+            throw new InvalidOperationException("hello is not the first request");
         }
 
+        _awaitsHello = false;
         _coreVersion = request.ProtocolVersion;
         return Encode(json =>
         {

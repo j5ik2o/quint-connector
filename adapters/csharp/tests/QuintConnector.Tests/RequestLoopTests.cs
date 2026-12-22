@@ -289,6 +289,20 @@ public class RequestLoopTests
         JsonAssert.Equal("""{"ok":true,"state":{"x":false}}""", replies[3]);
     }
 
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"op":"hello"}""")]
+    [InlineData("""{"op":"init","trace_index":0,"picks":{}}""")]
+    public void Hello_cannot_follow_a_failure(string first)
+    {
+        var (replies, exitCode) = Run(_ => new EchoDriver(), first, Hello, Init(), Shutdown);
+        AssertError("", replies[0]);
+        AssertError("not the first request", replies[1]);
+        AssertError("init came before", replies[2]);
+        JsonAssert.Equal("""{"ok":true}""", replies[3]);
+        Assert.Equal(0, exitCode);
+    }
+
     [Fact]
     public void Shutdown_can_follow_a_hello_that_failed()
     {
