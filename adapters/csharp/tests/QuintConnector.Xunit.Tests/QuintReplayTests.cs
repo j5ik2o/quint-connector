@@ -106,6 +106,45 @@ public class QuintReplayTests
     }
 
     [Fact]
+    public async Task Cancellation_stops_quint_and_a_process_without_a_parent()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "the stand-in for Quint is a shell script");
+        using var directory = new TemporaryDirectory();
+        var file = directory.File("ids");
+        var quint = directory.File("quint");
+        await File.WriteAllTextAsync(
+            quint,
+            $"""
+            #!/bin/sh
+            if [ "$1" = --version ]; then echo 0.35.0; exit; fi
+            cd "$(dirname "$0")"
+            orphan=$(sleep 600 > /dev/null 2>&1 & echo $!)
+            echo "$$ $orphan" > new && mv new ids
+            exec sleep 600
+            """,
+            TestContext.Current.CancellationToken);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(quint, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        var run = CoreProcess.Run(
+            CoreLocator.Find(null, Environment.GetEnvironmentVariable),
+            ["run", "--quint", quint, "--spec", "s.qnt", "--main", "m", "--driver-cmd", "none", "--json"],
+            cancellation.Token);
+        await WaitUntil(() => File.Exists(file));
+        var ids = (await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)).Split(' ').Select(int.Parse).ToArray();
+        Assert.Equal(2, ids.Length);
+        Assert.All(ids, id => Assert.True(IsRunning(id)));
+
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        await WaitUntil(() => !ids.Any(IsRunning));
+    }
+
+    [Fact]
     public async Task Missing_quint_fails_a_run()
     {
         var error = await Assert.ThrowsAsync<ReplayFailedException>(() => QuintReplay.RunAsync(

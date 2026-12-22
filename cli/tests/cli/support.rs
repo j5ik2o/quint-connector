@@ -72,8 +72,8 @@ impl Scratch {
     File::open(self.0.join(name)).is_ok_and(|file| file.try_lock().is_err())
   }
 
-  /// Check that `faulty_driver` and its child ran, if they are in
-  /// `expected`, and that they do not run any more.
+  /// Check that exactly the processes in `expected` ran, and that they do not
+  /// run any more.
   pub fn assert_no_process_left(&self, expected: &[&str]) {
     let mut started: Vec<String> = fs::read_dir(&self.0)
       .unwrap()
@@ -128,6 +128,13 @@ pub fn start<'a>(scratch: &'a Scratch, args: &[impl AsRef<str>]) -> Run<'a> {
 }
 
 impl Run<'_> {
+  /// Send the signal `name` to the core.
+  #[cfg(unix)]
+  pub fn signal(&self, name: &str) {
+    let core = self.child.id().to_string();
+    assert!(Command::new("kill").args(["-s", name, &core]).status().unwrap().success());
+  }
+
   pub fn finish(mut self) -> Output {
     let status = self.child.wait().unwrap();
     let read = |name: &str| fs::read_to_string(self.scratch.path().join(name)).unwrap();

@@ -83,10 +83,10 @@ function findCore(cli: string | undefined): { program: string; source: string } 
 
 function stopCore(core: ChildProcess): void {
   if (process.platform === "win32" && core.pid !== undefined) {
-    // Windows has no signal that lets the core stop the driver itself.
+    // Windows has no signal that lets the core stop Quint and the driver itself.
     spawnSync("taskkill", ["/pid", String(core.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true });
   } else {
-    // The core kills the driver and its children, and then ends.
+    // The core kills Quint, the driver, and their children, and then ends.
     core.kill("SIGTERM");
   }
 }

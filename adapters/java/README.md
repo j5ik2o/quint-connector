@@ -125,6 +125,16 @@ output from native code, from a stream on `FileDescriptor.out`, and from a
 child process that inherits standard output. Such output fails the run. For
 a child process, use `ProcessBuilder.Redirect` to send its output elsewhere.
 
+The JVM itself also logs warnings to standard output, even before `main`
+starts. On Linux this can happen when several JVMs start at the same time.
+`QuintReplay.withDriver` moves these warnings to standard error. If you write
+the `java` command yourself, for `withDriverCommand` or `--driver-cmd`, add the
+same options:
+
+```
+java -Xlog:all=off:stdout -Xlog:all=warning:stderr -cp <class path> <main class>
+```
+
 ## Replay from a test
 
 `QuintReplay` looks for the `quint-connector` program in this order:
@@ -154,8 +164,8 @@ exits with code 0. There are two kinds of failure:
 - `AssertionFailedError`: there is no result, for example because the program or
   the traces are missing. The message says why.
 
-If a JUnit timeout interrupts the test, `QuintReplay` stops the program and the
-driver. The output of the driver appears in the output of the test.
+If a JUnit timeout interrupts the test, `QuintReplay` stops the program, Quint,
+and the driver. The output of the driver appears in the output of the test.
 
 Gradle does not run a test again if none of its inputs changed, and it does not
 know the `quint-connector` program. Call `doNotTrackState` in the test task, as

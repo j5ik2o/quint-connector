@@ -26,7 +26,6 @@ import org.opentest4j.AssertionFailedError;
 
 class QuintReplayTest {
   private static final Path TRACE = Path.of(System.getProperty("conformance"), "counter_0.itf.json");
-  private static final String JAVA = Path.of(System.getProperty("java.home"), "bin", "java").toString();
 
   @TempDir Path directory;
 
@@ -45,7 +44,8 @@ class QuintReplayTest {
     }
     ReplayPass pass =
         QuintReplay.withDriverCommand(
-                List.of(JAVA, "-cp", String.join(File.pathSeparator, classPath), CounterDriver.class.getName()))
+                QuintReplay.javaCommand(
+                    String.join(File.pathSeparator, classPath), CounterDriver.class))
             .executable(program)
             .replayFiles(trace);
     assertEquals(List.of(new ReplayPass.Trace(0, 10)), pass.traces());
