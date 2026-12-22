@@ -120,6 +120,10 @@ specification declares comparable. Only those fields are compared.
   comparing anything.
 - Fields are checked in scope order. The first field that is missing or
   diverges decides the failure.
+  There is one exception. If the specification state cannot be projected
+  into a comparable shape, no field can be compared. The failure is then
+  `MissingField` for the first scope field that the specification state
+  lacks, or `UnreadableStep` if it lacks none.
 - An empty scope is a configuration error: it would make every
   replay vacuously pass. The core must reject it.
 - The scope is declared by the driver (the specification side of the
