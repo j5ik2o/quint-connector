@@ -71,7 +71,7 @@ fn trace_files_in(directory: &Path) -> Result<Vec<PathBuf>, ShellError> {
   let mut files = Vec::new();
   for entry in std::fs::read_dir(directory).map_err(cannot_read)? {
     let entry = entry.map_err(cannot_read)?;
-    if entry.file_name().to_string_lossy().ends_with(TRACE_SUFFIX) {
+    if entry.file_name().to_string_lossy().ends_with(TRACE_SUFFIX) && !entry.path().is_dir() {
       files.push(entry.path());
     }
   }

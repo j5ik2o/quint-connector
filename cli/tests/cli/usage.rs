@@ -7,6 +7,7 @@ fn assert_stops(args: &[&str], code: i32, message: &str) {
   let output = start(&scratch, args).finish();
   assert_eq!((output.code, output.stdout.as_str()), (Some(code), ""), "{args:?}: {}", output.stderr);
   assert!(output.stderr.contains(message), "{args:?}: {:?} lacks {message:?}", output.stderr);
+  assert_eq!(scratch.starts(), 0, "{args:?} started the driver");
 }
 
 #[test]

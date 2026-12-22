@@ -55,7 +55,8 @@ pub struct DriverProcess {
   /// `None` closes the driver's stdin.
   requests: Option<Sender<Vec<u8>>>,
   events: Receiver<Event>,
-  /// The driver ended as the protocol says, so there is nothing to kill.
+  /// The run passed and the driver ended as the protocol says, so there is
+  /// nothing to kill.
   finished: bool,
 }
 
@@ -102,8 +103,9 @@ impl DriverProcess {
     }
   }
 
-  /// Check the end of a driver that has answered `shutdown`.
-  pub fn finish(mut self, deadline: &Deadline) -> Result<(), String> {
+  /// Check the end of a driver that has answered `shutdown`. After a failed
+  /// replay, the children that it left behind are killed.
+  pub fn finish(mut self, deadline: &Deadline, passed: bool) -> Result<(), String> {
     self.requests = None;
     match self.next_event(deadline).map_err(|e| format!("{e} after the shutdown reply"))? {
       | Event::Ended => {},
@@ -115,7 +117,7 @@ impl DriverProcess {
     }
     match self.wait_for_exit(deadline.remaining()) {
       | Some(status) if status.success() => {
-        self.finished = true;
+        self.finished = passed;
         Ok(())
       },
       | Some(status) => Err(format!("the driver ended with {status} after shutdown")),
@@ -140,7 +142,7 @@ impl DriverProcess {
 
   /// Wait for the process itself, not for its children: a background
   /// process that the driver leaves behind on purpose does not hold its
-  /// stdout and is not a failure.
+  /// stdout and does not fail a run that passed.
   fn wait_for_exit(&mut self, limit: Duration) -> Option<ExitStatus> {
     let deadline = Deadline::after(limit);
     loop {

@@ -112,21 +112,48 @@ fn large_messages_and_carriage_returns_pass() {
 }
 
 #[test]
+fn a_failed_replay_does_not_leave_a_child_after_a_clean_shutdown() {
+  let scratch = Scratch::new();
+  let mut trace = counter_trace(1);
+  trace["states"][1]["mbt::actionTaken"] = json!("Teleport");
+  let output = replay(&scratch, &trace, &faulty("init:0", "quiet-child"), &[]);
+  let failure = json!({"kind": "UnknownAction", "trace_index": 0, "step_index": 1, "action": "Teleport"});
+  assert_eq!(output.report(), json!({"outcome": "fail", "failure": failure}));
+  assert_eq!(scratch.requests(), ["hello", "init:0", "shutdown"]);
+  scratch.assert_no_process_left(&["alive-child", "alive-driver"]);
+}
+
+#[test]
 fn each_trace_gets_a_new_process_on_request() {
   let trace = counter_trace(1).to_string();
-  for (options, expected) in [
-    (vec![], vec!["hello", "init:0", "step:0:1", "init:1", "step:1:1", "shutdown"]),
-    (
-      vec!["--restart-per-trace"],
-      vec!["hello", "init:0", "step:0:1", "shutdown", "hello", "init:1", "step:1:1", "shutdown"],
-    ),
-  ] {
+  let together = ["hello", "init:0", "step:0:1", "init:1", "step:1:1", "shutdown"];
+  let apart = ["hello", "init:0", "step:0:1", "shutdown", "hello", "init:1", "step:1:1", "shutdown"];
+  for (options, starts, requests) in [(&[][..], 1, &together[..]), (&["--restart-per-trace"], 2, &apart)] {
     let scratch = Scratch::new();
     let trace = scratch.write("t.itf.json", &trace);
-    let output = replay_file(&scratch, &[&trace, &trace], &quoted(&example("faulty_driver")), &options).finish();
-    assert_eq!((output.code, scratch.requests()), (Some(0), expected.iter().map(|s| s.to_string()).collect()));
+    let output = replay_file(&scratch, &[&trace, &trace], &quoted(&example("faulty_driver")), options).finish();
+    assert_eq!((output.code, scratch.starts()), (Some(0), starts));
+    assert_eq!(scratch.requests(), requests);
     scratch.assert_no_process_left(&["alive-driver"]);
   }
+}
+
+#[test]
+fn a_directory_is_replayed_in_the_order_of_its_numbers() {
+  let scratch = Scratch::new();
+  let dir = scratch.path().join("traces");
+  // The directory in it is not a trace, whatever its name is.
+  std::fs::create_dir_all(dir.join("t_1.itf.json")).unwrap();
+  for steps in [10, 2, 9] {
+    scratch.write(&format!("traces/t_{steps}.itf.json"), &counter_trace(steps).to_string());
+  }
+  let output = replay_file(&scratch, &[&dir], &quoted(&example("faulty_driver")), &[]).finish();
+  let traces = json!([
+    {"trace_index": 0, "steps_checked": 2},
+    {"trace_index": 1, "steps_checked": 9},
+    {"trace_index": 2, "steps_checked": 10},
+  ]);
+  assert_eq!(output.report(), json!({"outcome": "pass", "traces": traces}));
 }
 
 #[cfg(unix)]

@@ -9,6 +9,7 @@
 //! `shutdown`. `FAULTY_DRIVER_DIR` names a directory in which the driver
 //! leaves traces of what it did:
 //!
+//! - `starts` has one line for each time that the driver started;
 //! - `requests` has one line for each request that the driver read;
 //! - `alive-*` is locked by one process as long as that process lives.
 
@@ -21,7 +22,7 @@ use serde_json::{json, Value as Json};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
-use std::process::{exit, Command};
+use std::process::{exit, Command, Stdio};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -36,10 +37,10 @@ fn lock_alive(dir: &Path, name: &str) -> File {
   file
 }
 
-/// Start a process that keeps the stdout of this driver open.
+/// Start a process that outlives this driver.
 #[expect(clippy::zombie_processes, reason = "the child must outlive this driver")]
-fn spawn_child(dir: &Path) {
-  Command::new(std::env::current_exe().unwrap()).arg("child").spawn().unwrap();
+fn spawn_child(dir: &Path, stdout: Stdio) {
+  Command::new(std::env::current_exe().unwrap()).arg("child").stdout(stdout).spawn().unwrap();
   let is_alive = || match File::open(dir.join("alive-child")) {
     | Ok(file) => matches!(file.try_lock(), Err(TryLockError::WouldBlock)),
     | Err(_) => false,
@@ -69,7 +70,9 @@ fn main() {
   let arg = |i: usize| args.get(i).map_or("", String::as_str);
   let (at, fault, text) = (arg(0), arg(1), arg(2));
 
-  let mut log = OpenOptions::new().create(true).append(true).open(dir.join("requests")).unwrap();
+  let append = |name: &str| OpenOptions::new().create(true).append(true).open(dir.join(name)).unwrap();
+  writeln!(append("starts"), "start").unwrap();
+  let mut log = append("requests");
   let mut stdout = std::io::stdout();
   let mut write = |text: &str| {
     stdout.write_all(text.as_bytes()).unwrap();
@@ -105,15 +108,19 @@ fn main() {
         hang();
       },
       | "child" => {
-        spawn_child(&dir);
+        spawn_child(&dir, Stdio::inherit());
+        write(&reply);
+      },
+      | "quiet-child" => {
+        spawn_child(&dir, Stdio::null());
         write(&reply);
       },
       | "child-then-hang" => {
-        spawn_child(&dir);
+        spawn_child(&dir, Stdio::inherit());
         hang();
       },
       | "child-then-exit" => {
-        spawn_child(&dir);
+        spawn_child(&dir, Stdio::inherit());
         exit(3);
       },
       | "stderr" => {

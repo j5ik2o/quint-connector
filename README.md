@@ -138,8 +138,9 @@ replay several files or directories in one run.
 | `--restart-per-trace` | Start a new driver process for each trace. |
 | `--json` | Write the report to stdout as one JSON object. |
 
-The exit code is 0 only if every trace passes. A failure names the trace,
+The exit code is 0 only if every trace passes. A divergence names the trace,
 the step, the action, the field, both values, and the seed if it is known.
+Another failure has a reason and the part of the position that applies.
 The driver process and its children are stopped after every failure.
 
 ## Running the counter example

@@ -77,7 +77,8 @@ fn replay_in_one_process(
       })
       .collect()
   });
-  match (replayed, session.shutdown()) {
+  let passed = replayed.is_ok();
+  match (replayed, session.shutdown(passed)) {
     | (Ok(outcomes), Ok(())) => Ok(outcomes),
     | (Ok(_), Err(reason)) => Err(outside_every_trace(reason).into()),
     | (Err(error), stopped) => Err(RunFailure { error, cleanup: stopped.err() }),
@@ -133,14 +134,15 @@ impl<'a> Session<'a> {
     }
   }
 
-  fn shutdown(mut self) -> Result<(), String> {
+  /// `passed`: whether the replay passed before the shutdown.
+  fn shutdown(mut self, passed: bool) -> Result<(), String> {
     if self.process.is_none() {
       return Ok(());
     }
     let deadline = Deadline::after(self.options.step_timeout);
     self.request(&message::shutdown(), &deadline, message::decode_shutdown)?;
     match self.process.take() {
-      | Some(process) => process.finish(&deadline),
+      | Some(process) => process.finish(&deadline, passed),
       | None => Ok(()),
     }
   }

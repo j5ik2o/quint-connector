@@ -38,6 +38,9 @@ impl FromStr for DriverCommand {
       return Err("the driver command is empty".to_string());
     }
     let program = words.remove(0);
+    if program.is_empty() {
+      return Err("the driver command has an empty program name".to_string());
+    }
     Ok(DriverCommand { program, args: words })
   }
 }
@@ -65,7 +68,7 @@ mod tests {
 
   #[test]
   fn rejects_an_empty_command_and_an_open_quote() {
-    for text in ["", " \t ", r#"a "b"#, "a 'b\"", "a b'"] {
+    for text in ["", " \t ", r#"a "b"#, "a 'b\"", "a b'", "'' a"] {
       assert!(text.parse::<DriverCommand>().is_err(), "{text:?}");
     }
   }

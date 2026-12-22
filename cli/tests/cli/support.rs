@@ -62,6 +62,11 @@ impl Scratch {
     log.lines().map(str::to_string).collect()
   }
 
+  /// How many times `faulty_driver` started.
+  pub fn starts(&self) -> usize {
+    fs::read_to_string(self.0.join("starts")).unwrap_or_default().lines().count()
+  }
+
   /// Whether the process that locks `name` runs now.
   pub fn is_alive(&self, name: &str) -> bool {
     File::open(self.0.join(name)).is_ok_and(|file| file.try_lock().is_err())
