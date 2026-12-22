@@ -172,10 +172,12 @@ The driver uses standard output to answer the program. From the call of
 error, and standard input is empty. This also covers child processes, and on
 Linux and macOS C code.
 
-Two kinds of output make the replay fail:
+Three cases make the replay fail:
 
 - output before that call, for example from an `init` function;
-- on Windows, output of C code that a driver calls with cgo.
+- on Windows, output of C code that a driver calls with cgo;
+- a process that gets the standard output of the driver before that call, and
+  outlives the driver by more than the step time limit, even if it writes nothing.
 
 ## Replay from a test
 

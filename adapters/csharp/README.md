@@ -175,6 +175,10 @@ Call `DriverHost.Run` before other code. From then on, standard output goes to
 standard error, for `Console`, native code, and child processes. Standard input
 is empty for all of them.
 
+A process that inherits standard output before that call, and outlives the driver
+by more than the step time limit, makes a correct replay fail with a timeout,
+even if it writes nothing. Start it after that call.
+
 ## Build and test
 
 Run these commands in `adapters/csharp`, with the .NET 10 SDK and the

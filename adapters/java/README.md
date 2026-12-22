@@ -126,6 +126,8 @@ The library cannot redirect output that bypasses `System.out`. That is
 output from native code, from a stream on `FileDescriptor.out`, and from a
 child process that inherits standard output. Such output fails the run. For
 a child process, use `ProcessBuilder.Redirect` to send its output elsewhere.
+Without that, a child process that outlives the driver by more than the step
+time limit makes a correct replay fail with a timeout, even if it writes nothing.
 
 The JVM itself also logs warnings to standard output, even before `main`
 starts. On Linux this can happen when several JVMs start at the same time.
