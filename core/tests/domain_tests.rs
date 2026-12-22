@@ -214,8 +214,8 @@ struct StartDriver {
 impl StartDriver {
   fn picked(picks: &BTreeMap<String, QuintValue>, name: &str) -> Result<BigInt, String> {
     let pick = picks.get(name).ok_or_else(|| format!("no {name:?} nondet pick"))?;
-    let value = pick.as_option().map_err(|e| e.to_string())?.ok_or_else(|| format!("{name:?} is None"))?;
-    value.as_int().cloned().map_err(|e| e.to_string())
+    let value = pick.as_option()?.ok_or_else(|| format!("{name:?} is None"))?;
+    value.as_int().cloned()
   }
 
   fn set_count(&mut self, count: BigInt) {
@@ -232,7 +232,7 @@ impl Driver for StartDriver {
   }
 
   fn step(&mut self, step: &Step) -> Result<(), String> {
-    let count = self.state.0["count"].as_int().map_err(|e| e.to_string())?.clone();
+    let count = self.state.0["count"].as_int()?.clone();
     self.set_count(count + Self::picked(&step.picks, "amount")?);
     Ok(())
   }
