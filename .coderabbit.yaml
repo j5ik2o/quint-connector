@@ -3,7 +3,7 @@ language: en-US
 early_access: false
 enable_free_tier: true
 tone_instructions: >-
-  Review concisely and concretely in English. Prioritize Quint as the behaviour master, quint-connect for new MBT code, fail-closed replay, and the Apache-2.0 OR MIT license. Skip rustfmt/clippy/aislop nits.
+  Review concisely and concretely in English. Prioritize Quint as the behaviour master, ITF decoding, replay decisions and comparison only in core/src/domain, fail-closed replay, and the Apache-2.0 OR MIT license. Skip rustfmt/clippy/aislop nits.
 
 reviews:
   profile: assertive
@@ -52,8 +52,8 @@ reviews:
         - Verify that PR titles, PR bodies, comments, review thread replies, and commit messages are 100% English, and that commit messages follow Conventional Commits (`type(scope): subject`).
     - path: "**/src/**/*.rs"
       instructions: |-
-        - Verify that new model-based testing code reuses official quint-connect (`Driver`, `State`, `Step`, `#[quint_run]`) and never reimplements its ITF reading or replay loop.
-        - The existing custom replay core is being replaced by quint-connect; do not extend it, and do not add new ITF decoding or replay logic outside quint-connect.
+        - Verify that ITF decoding, replay decisions, and state comparison live only in `core/src/domain`, and that `core/src/domain` performs no I/O, starts no process, and reads no clock.
+        - Verify that adapters and drivers never reimplement ITF file reading, replay decisions, or state comparison.
         - Verify that replay decisions are fail-closed: any divergence between the specification state and the implementation state must fail the test, never be ignored or downgraded.
         - Enforce error-representation discipline: panic on unrecoverable programmer bugs or invariant violations, return `Result` for recoverable errors, and use `Option` for nullable absence of values.
         - Check for `Arc` reference cycles, dropping external objects while holding locks, and executing callbacks while holding locks.
