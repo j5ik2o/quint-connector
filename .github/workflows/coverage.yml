@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo llvm-cov --workspace --lcov --output-path lcov.info > coverage-summary.txt 2>&1
+          cargo llvm-cov --workspace --all-targets --lcov --output-path lcov.info > coverage-summary.txt 2>&1
           cargo llvm-cov --workspace --html --output-dir coverage-html --no-run
           {
             echo '```'
