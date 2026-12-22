@@ -214,8 +214,8 @@ Three cases make the replay fail:
   program. On Windows, if something kills the test binary or Ctrl+C ends it, a
   directory with the name `quint-connector-*` can stay in the temporary directory.
 
-On Windows, npm installs Quint as a batch file. Set the field `Quint` of
-`quint.Run` to `quint.cmd` there.
+`quint.Run` looks for `quint` on `PATH`. On Windows, it also finds the `quint.cmd`
+that npm installs. The field `Quint` names another program.
 
 The common settings are in `quint.Options`:
 

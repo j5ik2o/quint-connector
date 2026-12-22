@@ -34,6 +34,12 @@ pub fn quoted(path: &Path) -> String {
   format!("\"{}\"", path.display())
 }
 
+/// Creates a batch file that runs the stand-in for Quint.
+pub fn install_batch_file(directory: &Path, name: &str) {
+  fs::create_dir_all(directory).unwrap();
+  fs::write(directory.join(name), format!("@{} %*\r\n", quoted(&example("fake_quint")))).unwrap();
+}
+
 /// A directory of one test, deleted at its end. The core uses `tmp` in it for
 /// temporary files.
 pub struct Scratch(PathBuf);
@@ -134,11 +140,14 @@ pub fn start<'a>(scratch: &'a Scratch, args: &[impl AsRef<str>]) -> Run<'a> {
   start_with(Command::new(env!("CARGO_BIN_EXE_quint-connector")), scratch, args)
 }
 
-/// Like [`start`], but `core` is the command that starts the core.
+/// Like [`start`], but `core` is the command that starts the core. `PATH` is
+/// empty unless `core` sets it.
 pub fn start_with<'a>(mut core: Command, scratch: &'a Scratch, args: &[impl AsRef<str>]) -> Run<'a> {
+  if !core.get_envs().any(|(name, _)| name == "PATH") {
+    core.env("PATH", "");
+  }
   let child = core
     .args(args.iter().map(AsRef::as_ref))
-    .env("PATH", "")
     .env("TMPDIR", scratch.path().join("tmp"))
     // The name of that variable on Windows.
     .env("TMP", scratch.path().join("tmp"))

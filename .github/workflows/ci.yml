@@ -70,6 +70,13 @@ jobs:
         run: |
           if command -v quint; then echo "quint must not be on PATH" >&2; exit 1; fi
       - run: cargo test --workspace
+      # Last, because the steps above must work without Quint. npm installs a batch file.
+      - name: Generate new traces and replay them
+        shell: bash
+        run: |
+          npm install -g "@informalsystems/quint@$(cat QUINT_VERSION)"
+          cargo test --package quint-connector-cli --test cli -- --ignored
+          cargo test --package quint-connector --test conformance -- --ignored
 
   quint:
     name: Quint specs and replay
@@ -222,6 +229,13 @@ jobs:
         env:
           QUINT_CONNECTOR_CLI: ${{ github.workspace }}\target\debug\quint-connector.exe
         run: ./gradlew.bat check
+      # Last, because the steps above must work without Quint. npm installs a batch file.
+      - name: Generate new traces and replay them
+        shell: bash
+        working-directory: adapters/java
+        run: |
+          npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
+          ./gradlew.bat quintTest
 
   device-cloud:
     name: Device and server sample (${{ matrix.os }})
@@ -444,7 +458,7 @@ jobs:
           quint-connector replay-file --trace "$traces" --driver-cmd "node driver.mjs"
       # Last, because the steps above must work without Quint.
       - name: Generate new traces and replay them
-        if: matrix.node == '26'
+        if: matrix.node != '22.18.0'
         run: |
           npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
           npm run test:quint
@@ -577,7 +591,7 @@ jobs:
         run: go test -race -count=1 -v ./...
       # Last, because the steps above must work without Quint.
       - name: Generate new traces and replay them
-        if: runner.os == 'Linux'
+        if: runner.os != 'macOS'
         run: |
           npm install -g "@informalsystems/quint@$(cat ../../QUINT_VERSION)"
           go test -race -count=1 -tags quint -run NewTraces -v ./...

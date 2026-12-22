@@ -186,8 +186,8 @@ Quint ends, which has no time limit, and stops the driver at the limits of
 also kills the program, a directory with the name `quint-connector-*` can stay in
 the temporary directory. The output of the driver appears in the output of the test.
 
-On Windows, npm installs Quint as a batch file, and `run` does not find it.
-Replay recorded traces with `replayFiles` there.
+`run` looks for `quint` on `PATH`. On Windows, it also finds the `quint.cmd` that npm
+installs.
 
 Gradle does not run a test again if none of its inputs changed, and it does not
 know the `quint-connector` program. Call `doNotTrackState` in the test task, as

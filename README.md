@@ -107,7 +107,8 @@ Windows, so that you need no Rust toolchain. Nothing is published yet.
 the program from the source.
 
 This requires a Rust toolchain and Quint 0.35.0 (see above). `run`
-needs `quint` on PATH; `replay-file` does not.
+needs `quint` on PATH; `replay-file` does not. On Windows, `run` also finds the
+`quint.cmd` that npm installs.
 
 Install the `quint-connector` binary from GitHub:
 

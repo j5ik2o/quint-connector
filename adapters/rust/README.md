@@ -78,8 +78,9 @@ replay.run(&simulation).unwrap();
 - **The seed.** `replay.seed("0x51ab")` sets it. Otherwise `run` uses the
   environment variable `QUINT_SEED`, or a new seed. The report of `run` always
   names it. `replay_files` only shows the seed that you set.
-- **Quint on Windows.** npm installs it as a batch file, so add
-  `.quint("quint.cmd")` to the simulation.
+- **Quint.** `run` looks for `quint` on `PATH`. On Windows, it also finds the
+  `quint.cmd` that npm installs. `simulation.quint("path/to/quint")` names another
+  program.
 
 Keep a negative control: a test that breaks your code on purpose and expects the
 failure. The [sample](../../examples/rust/tests/inventory_mbt/main.rs) has one.

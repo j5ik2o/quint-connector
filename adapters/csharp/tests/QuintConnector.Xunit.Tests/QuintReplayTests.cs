@@ -204,7 +204,6 @@ public class QuintReplayTests
             MaxSamples = 10,
             MaxSteps = 10,
             TraceCount = 3,
-            QuintPath = OperatingSystem.IsWindows() ? "quint.cmd" : null,
         };
         var report = await QuintReplay.RunAsync(
             DriverCommand.For<CounterDriver>("counter"), "conformance/counter.qnt", "counter", options);

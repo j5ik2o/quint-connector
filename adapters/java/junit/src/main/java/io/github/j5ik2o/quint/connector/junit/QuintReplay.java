@@ -130,7 +130,7 @@ public final class QuintReplay {
 
   /**
    * Generates new traces with Quint, and replays them. This needs {@code quint} on PATH. On Windows,
-   * npm installs Quint as a batch file, which this method does not find.
+   * this can also be the {@code quint.cmd} that npm installs.
    */
   public ReplayPass run(Simulation simulation) {
     return replay(

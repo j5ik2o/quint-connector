@@ -145,8 +145,8 @@ the protocol requires.
   traces. If something also kills the core, a directory with the name
   `quint-connector-*` can stay in the temporary directory.
 
-On Windows, npm installs Quint as a batch file. Set `RunOptions.QuintPath`
-to `quint.cmd` there.
+`RunAsync` looks for `quint` on `PATH`. On Windows, it also finds the `quint.cmd`
+that npm installs. `RunOptions.QuintPath` names another program.
 
 ## Values
 

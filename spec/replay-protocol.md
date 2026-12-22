@@ -152,6 +152,27 @@ generation: if `quint --version` does not match the pinned version,
 generation FAILS with a version mismatch instead of silently using
 another Quint.
 
+On Windows, npm installs Quint as the batch file `quint.cmd`. A program name
+without an extension, such as the default `quint` or a value of `--quint`,
+therefore finds an `.exe` file or a `.cmd` file on Windows:
+
+1. The core goes through the directories of `PATH` in order, and the first one
+   that has the name with one of these extensions decides. If it has both files,
+   the `.exe` file wins, as in the default `PATHEXT`.
+2. If the first directory has a `.cmd` file and no `.exe` file, the core runs the
+   `.cmd` file. In all other cases it starts the name as any other program, and
+   Windows also looks for an `.exe` file outside `PATH`, for example next to the
+   core.
+3. The current directory counts only if an entry of `PATH` names it. An empty
+   entry does not. This also holds for the programs that this `.cmd` file starts by
+   their names, such as `node`.
+
+A name with a dot and a path with a directory are used as they are. The version
+check and the generation use the same file. Windows runs batch files with
+`cmd.exe`, so the core must escape their arguments for `cmd.exe`, and it must
+not start Quint if it cannot. The core cannot pass a line break, for example,
+and it cannot start a `.cmd` file that it found if the path has two `%`.
+
 Quint does not outlive the core. On Unix, SIGHUP, SIGINT, and SIGTERM make
 the core kill Quint and all processes that Quint started. A core that starts
 with SIGHUP ignored, for example through `nohup`, goes on ignoring it. On

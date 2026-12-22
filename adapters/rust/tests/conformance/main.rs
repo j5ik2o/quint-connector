@@ -108,10 +108,7 @@ fn the_values_suite_replays_as_recorded() {
 #[ignore = "needs the pinned Quint"]
 fn new_traces_of_the_counter_pass_and_the_broken_counter_fails_with_the_seed() {
   let suite = Suite::load("");
-  let mut simulation = Simulation::new(suite.directory.join("counter.qnt"), "counter").traces(4);
-  if cfg!(windows) {
-    simulation = simulation.quint("quint.cmd");
-  }
+  let simulation = Simulation::new(suite.directory.join("counter.qnt"), "counter").traces(4);
   let pass = suite.replay(|_| Ok(CounterDriver::default())).seed("0x51ab").run(&simulation).unwrap();
   assert_eq!((pass.traces().len(), pass.seed()), (4, Some("0x51ab")));
 
