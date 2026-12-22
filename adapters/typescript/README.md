@@ -248,6 +248,11 @@ argument of `runDriver`.
   longer `timeout`. Pass the `signal` of the test, so that the program, Quint,
   and the driver stop when Vitest cancels it. `initTimeoutMs` and
   `stepTimeoutMs` limit the driver.
+- **The end of the test process.** On Linux and macOS, a small `/bin/sh` process
+  watches the test process during the replay. If the test process ends in any
+  way, the shell stops the program, and the program stops Quint and the driver.
+  Windows has no such watcher. There, the program goes on. It stops the driver
+  at `initTimeoutMs` or `stepTimeoutMs`, and it ends after the last trace.
 
 The other options are `seed` and `restartPerTrace`, and for `run` also
 `maxSamples`, `maxSteps`, `traceCount`, and `quint`, the path of Quint. The

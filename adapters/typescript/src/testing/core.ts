@@ -41,6 +41,7 @@ export async function runCore(
       closeSync(output);
       closeSync(errors);
     }
+    const watcher = stopWithThisProcess(core, directory);
     const stop = () => stopCore(core);
     signal?.addEventListener("abort", stop);
     let exitCode: number | null;
@@ -50,6 +51,8 @@ export async function runCore(
       throw new ReplayFailedError(`cannot start ${source}: ${(error as Error).message}\n${HOW_TO_FIX}`);
     } finally {
       signal?.removeEventListener("abort", stop);
+      // SIGKILL, because the watcher must not outlive the core. The system can reuse its ID.
+      watcher?.kill("SIGKILL");
     }
     return { exitCode, output: readFileSync(outputFile, "utf8"), errors: readFileSync(errorFile, "utf8") };
   } finally {
@@ -78,6 +81,25 @@ function findCore(cli: string | undefined): { program: string; source: string } 
     return { program, source: `${program}, which the environment variable ${VARIABLE} names` };
   }
   return { program: "quint-connector", source: "quint-connector from PATH" };
+}
+
+/**
+ * Stops the core and removes its files when this process ends in any way, also by SIGKILL. The system then closes the
+ * pipe that the watcher reads. A signal for the whole process group, such as Ctrl+C, must not end the watcher first.
+ *
+ * Windows has no watcher.
+ */
+function stopWithThisProcess(core: ChildProcess, directory: string): ChildProcess | undefined {
+  if (process.platform === "win32" || core.pid === undefined) {
+    return undefined;
+  }
+  const script = `trap '' HUP INT TERM; read -r _; kill "$1"; rm -rf "$2"`;
+  const watcher = spawn("/bin/sh", ["-c", script, "sh", String(core.pid), directory], {
+    stdio: ["pipe", "ignore", "ignore"],
+  });
+  // Without a watcher, the replay itself still works.
+  watcher.on("error", () => {});
+  return watcher;
 }
 
 function stopCore(core: ChildProcess): void {
