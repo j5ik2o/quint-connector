@@ -13,6 +13,8 @@ var (output, exitCode) = args[Array.IndexOf(args, "--driver-cmd") + 1].Trim('"')
     "not-json" => ("pass", 0),
     "two-reports" => (pass + pass, 0),
     "unknown-outcome" => ("""{"outcome": "skipped", "traces": []}""", 0),
+    // As deep as the protocol allows: the report and the failure are two of the 127 levels.
+    "deep-divergence" => ($$$"""{"outcome": "fail", "failure": {"kind": "Divergence", "field": "count", "expected": {{{new string('[', 125) + new string(']', 125)}}}, "actual": true}}""", 1),
     "arguments" => ("", 1),
     "much-output" => (new string(' ', 1_000_000) + pass, 0),
     var other => throw new ArgumentException(other),

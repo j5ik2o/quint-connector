@@ -33,6 +33,13 @@ public class FakeCoreTests
     }
 
     [Fact]
+    public async Task Deeply_nested_value_in_the_report_is_read()
+    {
+        var error = await Assert.ThrowsAsync<ReplayFailedException>(() => Replay("deep-divergence"));
+        Assert.Equal("Divergence", error.Failure?.Kind);
+    }
+
+    [Fact]
     public async Task Options_become_arguments()
     {
         var error = await Assert.ThrowsAsync<ReplayFailedException>(() => QuintReplay.RunAsync(

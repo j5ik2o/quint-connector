@@ -16,7 +16,8 @@ internal static class ReportReader
 
         try
         {
-            using var json = JsonDocument.Parse(result.Output);
+            using var json = JsonDocument.Parse(
+                result.Output, new JsonDocumentOptions { MaxDepth = ValueCodec.MaxDepth });
             var report = ValueCodec.ReadMembers(json.RootElement, "the report");
             var seed = OptionalString(report, "seed");
             switch (RequiredString(report, "outcome"), result.ExitCode)

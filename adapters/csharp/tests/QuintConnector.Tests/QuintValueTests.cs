@@ -69,8 +69,9 @@ public class QuintValueTests
         var value = new QuintRecord(
             ("a", new QuintSet([10, 9, "x"])),
             ("b", new QuintMap([("k", new QuintTuple(true, "\"\\\n\0"))])),
-            ("c", new QuintVariant("None")));
-        Assert.Equal("""{a: Set(10, 9, "x"), b: Map("k" -> (true, "\"\\\n\0")), c: None(())}""", value.ToString());
+            ("c", new QuintVariant("None")),
+            ("d", new QuintList([new QuintList([2, 1]), new QuintList([])])));
+        Assert.Equal("""{a: Set(10, 9, "x"), b: Map("k" -> (true, "\"\\\n\0")), c: None(()), d: [[2, 1], []]}""", value.ToString());
     }
 
     [Theory]

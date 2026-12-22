@@ -13,6 +13,7 @@ internal static class ValueText
         QuintBoolean boolean => boolean.Value ? "true" : "false",
         QuintString text => Quote(text.Value),
         QuintTuple tuple => $"({Join(tuple.Elements.Select(Of))})",
+        QuintList list => $"[{Join(list.Elements.Select(Of))}]",
         QuintSet set => $"Set({Join(set.InOrder.Select(Of))})",
         QuintMap map => $"Map({Join(map.Entries.Select(entry => $"{Of(entry.Key)} -> {Of(entry.Value)}"))})",
         QuintRecord record => $"{{{Join(record.Fields.Select(field => $"{field.Key}: {Of(field.Value)}"))}}}",
