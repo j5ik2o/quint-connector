@@ -40,10 +40,12 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The implementation under test: a plain counter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Counter {
+  /// The current value.
   pub count: BigInt,
 }
 
 impl Counter {
+  /// A counter at 0.
   pub fn new() -> Self {
     Self::default()
   }
@@ -52,6 +54,7 @@ impl Counter {
 /// The observable state of the counter, as compared with the spec.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CounterState {
+  /// The compared value.
   pub count: BigInt,
 }
 
@@ -80,6 +83,7 @@ impl State<CounterDriver> for CounterState {
 /// The driver for the counter example.
 #[derive(Clone, Debug, Default)]
 pub struct CounterDriver {
+  /// The implementation under test.
   pub counter: Counter,
   /// When true, `Increment` adds one too many (the negative
   /// control). Default is false: the correct driver.
@@ -87,6 +91,7 @@ pub struct CounterDriver {
 }
 
 impl CounterDriver {
+  /// The correct driver.
   pub fn new() -> Self {
     Self::default()
   }
