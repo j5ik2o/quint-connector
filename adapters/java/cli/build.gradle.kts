@@ -16,7 +16,7 @@ tasks.jar {
   }
 }
 
-// Maven Central wants these two jars, but there is no Java code.
+// Every package has these two jars, but here is no Java code.
 listOf("sourcesJar", "javadocJar").forEach { name ->
   tasks.named<Jar>(name) { from("README.md") }
 }

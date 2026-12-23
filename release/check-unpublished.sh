@@ -1,25 +1,29 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 #
-# Fails if a registry already has a package of this version. A new build has
-# other bytes, so it must never complete a release that is partly published.
+# Fails unless GitHub Packages answers for all our packages that it does not
+# have this version. A new build has other bytes, so a new run must not
+# complete a version that an earlier run published in part.
 #
 #   release/check-unpublished.sh <version>
+#
+# It needs gh, and a token with read access to packages.
 set -euo pipefail
 
-packages=(
-  "https://repo1.maven.org/maven2/io/github/j5ik2o/quint-connector/$1/quint-connector-$1.pom"
-  "https://repo1.maven.org/maven2/io/github/j5ik2o/quint-connector-cli/$1/quint-connector-cli-$1.pom"
-  "https://repo1.maven.org/maven2/io/github/j5ik2o/quint-connector-junit/$1/quint-connector-junit-$1.pom"
-  "https://api.nuget.org/v3-flatcontainer/quintconnector/$1/quintconnector.nuspec"
-  "https://api.nuget.org/v3-flatcontainer/quintconnector.cli/$1/quintconnector.cli.nuspec"
-  "https://api.nuget.org/v3-flatcontainer/quintconnector.xunit/$1/quintconnector.xunit.nuspec"
-)
-for package in "${packages[@]}"; do
-  status=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' "$package")
-  if [[ $status != 404 ]]; then
-    echo "::error::$package answers $status, not 404. See \"If a release stops halfway\" in RELEASING.md."
-    exit 1
-  fi
+owner=j5ik2o
+published=()
+for package in maven:io.github.j5ik2o.quint-connector{,-cli,-junit} nuget:QuintConnector{,.Cli,.Xunit}; do
+  type=${package%%:*}
+  # A missing package and one that the token cannot see both answer 404, so ask for the list,
+  # which fails without access. NuGet does not care about the case of a name.
+  name=$(gh api --paginate "users/$owner/packages?package_type=$type&per_page=100" --jq '.[].name' |
+    { grep -ixF "${package#*:}" || [[ $? == 1 ]]; })
+  if [[ -z $name ]]; then continue; fi
+  versions=$(gh api --paginate "users/$owner/packages/$type/$name/versions?per_page=100" --jq '.[].name')
+  if grep -qxF "$1" <<< "$versions"; then published+=("$name"); fi
 done
-echo "No registry has version $1."
+if [[ ${#published[@]} != 0 ]]; then
+  echo "::error::GitHub Packages has version $1 of ${published[*]}. See \"If a release stops halfway\" in RELEASING.md."
+  exit 1
+fi
+echo "GitHub Packages has no version $1."

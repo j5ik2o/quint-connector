@@ -13,6 +13,7 @@ from pathlib import Path
 
 GROUP = "io/github/j5ik2o"
 MAVEN = ["quint-connector", "quint-connector-cli", "quint-connector-junit"]
+REPOSITORY = "https://github.com/j5ik2o/quint-connector"
 NUGET = ["QuintConnector", "QuintConnector.Cli", "QuintConnector.Xunit"]
 OWN_LICENSES = {"LICENSE-APACHE", "LICENSE-MIT"}
 
@@ -42,7 +43,6 @@ def require(path: Path, content: dict[str, bytes], expected: dict[str, bytes]) -
 
 
 def check_pom(path: Path) -> None:
-    """What Maven Central requires: https://central.sonatype.org/publish/requirements/"""
     names = {"m": "http://maven.apache.org/POM/4.0.0"}
     pom = ElementTree.parse(path).getroot()
     required = ["name", "description", "url", "licenses/m:license/m:name", "licenses/m:license/m:url"]
@@ -50,6 +50,14 @@ def check_pom(path: Path) -> None:
     for element in required:
         if not (pom.findtext(f"m:{element}", namespaces=names) or "").strip():
             fail(f"{path.name} has no {element.replace('m:', '')}")
+
+
+def check_nuspec(package: str, content: dict[str, bytes]) -> None:
+    """GitHub Packages connects a NuGet package to the repository that it names."""
+    nuspec = ElementTree.fromstring(content[f"{package}.nuspec"])
+    repository = nuspec.find("{*}metadata/{*}repository")
+    if repository is None or repository.get("url") != REPOSITORY:
+        fail(f"{package}.nuspec does not name the repository {REPOSITORY}")
 
 
 def main() -> None:
@@ -76,6 +84,7 @@ def main() -> None:
         file = output / "nuget" / f"{package}.{version}.nupkg"
         content = read_zip(file)
         require(file, content, own)
+        check_nuspec(package, content)
         if "README.md" not in content:
             fail(f"{file.name} has no README.md")
         if package == "QuintConnector.Cli":

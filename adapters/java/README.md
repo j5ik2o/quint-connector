@@ -18,11 +18,9 @@ The library does not read ITF files, start Quint, or compare states. The
 The [inventory sample](../../examples/java/README.md) is a complete project to
 copy. These are the steps for an existing project:
 
-1. Add the test dependency. It brings the `quint-connector` program with it.
-
-   ```kotlin
-   testImplementation("io.github.j5ik2o:quint-connector-junit:0.1.0")
-   ```
+1. Add the test dependency `io.github.j5ik2o:quint-connector-junit`. It brings
+   the `quint-connector` program with it. [Get the packages](#get-the-packages)
+   shows how, for Gradle and Maven.
 
    The library is not published yet. Until then, the sample
    [explains how to get it](../../examples/java/README.md#use-it-for-your-own-code),
@@ -46,6 +44,95 @@ A difference fails the test with the position, the field, and both values:
 
 ```
 trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
+```
+
+## Get the packages
+
+The packages are for GitHub Packages, which wants a login. First set
+`GITHUB_PACKAGES_USER` and `GITHUB_PACKAGES_TOKEN`, as the
+[main README](../../README.md#java-and-c-github-packages) shows. The files below
+contain only the names of these variables, so you can commit them.
+
+### Gradle
+
+In `build.gradle.kts`:
+
+```kotlin
+repositories {
+  mavenCentral()
+  maven("https://maven.pkg.github.com/j5ik2o/quint-connector") {
+    credentials {
+      username = providers.environmentVariable("GITHUB_PACKAGES_USER").orNull
+      password = providers.environmentVariable("GITHUB_PACKAGES_TOKEN").orNull
+    }
+    content { includeGroup("io.github.j5ik2o") }
+  }
+}
+
+dependencies {
+  testImplementation("io.github.j5ik2o:quint-connector-junit:0.1.0")
+}
+```
+
+If `settings.gradle.kts` declares the repositories of your project, add the
+`maven` block there.
+
+### Maven
+
+In `~/.m2/settings.xml`, refer to the variables:
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>github</id>
+      <username>${env.GITHUB_PACKAGES_USER}</username>
+      <password>${env.GITHUB_PACKAGES_TOKEN}</password>
+    </server>
+  </servers>
+</settings>
+```
+
+In `pom.xml`, name the repository with the same `id`. Keep Maven Central first,
+so that Maven looks for other libraries there:
+
+```xml
+<repositories>
+  <repository>
+    <id>central</id>
+    <url>https://repo.maven.apache.org/maven2</url>
+  </repository>
+  <repository>
+    <id>github</id>
+    <url>https://maven.pkg.github.com/j5ik2o/quint-connector</url>
+  </repository>
+</repositories>
+
+<dependencies>
+  <dependency>
+    <groupId>io.github.j5ik2o</groupId>
+    <artifactId>quint-connector-junit</artifactId>
+    <version>0.1.0</version>
+    <scope>test</scope>
+  </dependency>
+</dependencies>
+```
+
+In GitHub Actions, `actions/setup-java` writes the settings file. The rest of the
+job is in the [main README](../../README.md#java-and-c-github-packages):
+
+```yaml
+- uses: actions/setup-java@v6
+  with:
+    distribution: temurin
+    java-version: 17
+    server-id: github
+    server-username: GITHUB_PACKAGES_USER
+    server-password: GITHUB_PACKAGES_TOKEN
+- run: mvn --batch-mode verify
+  env:
+    GITHUB_PACKAGES_USER: ${{ github.actor }}
+    GITHUB_PACKAGES_TOKEN: ${{ github.token }}
 ```
 
 ## Write a driver

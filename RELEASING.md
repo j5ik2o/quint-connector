@@ -7,13 +7,15 @@ what the owner must set up once, and what cannot be undone.
 
 | Package | Where | Content |
 | ------- | ----- | ------- |
-| `io.github.j5ik2o:quint-connector` | Maven Central | Library for drivers |
-| `io.github.j5ik2o:quint-connector-junit` | Maven Central | JUnit helper. Depends on the other two. |
-| `io.github.j5ik2o:quint-connector-cli` | Maven Central | The `quint-connector` program for all platforms |
-| `QuintConnector` | NuGet | Library for drivers |
-| `QuintConnector.Xunit` | NuGet | xUnit helper. Depends on the other two. |
-| `QuintConnector.Cli` | NuGet | The `quint-connector` program for all platforms |
+| `io.github.j5ik2o:quint-connector` | GitHub Packages, Maven | Library for drivers |
+| `io.github.j5ik2o:quint-connector-junit` | GitHub Packages, Maven | JUnit helper. Depends on the other two. |
+| `io.github.j5ik2o:quint-connector-cli` | GitHub Packages, Maven | The `quint-connector` program for all platforms |
+| `QuintConnector` | GitHub Packages, NuGet | Library for drivers |
+| `QuintConnector.Xunit` | GitHub Packages, NuGet | xUnit helper. Depends on the other two. |
+| `QuintConnector.Cli` | GitHub Packages, NuGet | The `quint-connector` program for all platforms |
 | `quint-connector-<version>-<platform>` | GitHub Release | An archive for each platform, and `SHA256SUMS` |
+
+The packages for Java and C# are not on Maven Central or nuget.org.
 
 All of them, the Rust crates, and the adapters for the other languages have one
 version. The helpers start only a program of their own version. They ask the
@@ -49,44 +51,24 @@ runtime for musl.
 
 Only the owner can do these steps. None of them has been done.
 
-1. **Decide the names.** On 2026-12-22, no package used the names in the table
-   above. The Maven group `io.github.j5ik2o` already has other packages of the
-   owner. Check the names again before the release:
-
-   ```
-   curl -o /dev/null -w '%{http_code}\n' https://repo1.maven.org/maven2/io/github/j5ik2o/quint-connector/
-   curl -o /dev/null -w '%{http_code}\n' https://api.nuget.org/v3-flatcontainer/quintconnector/index.json
-   ```
-
-   `404` means that the name is free. A name can still be reserved without a
-   package. Only the account pages show that.
-2. **Maven Central.** Sign in at <https://central.sonatype.com>, and check that
-   the namespace `io.github.j5ik2o` is verified for the account. Generate a user
-   token there.
-3. **A signing key.** Maven Central requires a GPG signature for every file. Use
-   an existing key or create one with a passphrase. Publish the public key, for
-   example on `keyserver.ubuntu.com`. Keep a backup and a revocation certificate
-   offline.
-4. **The environment `release`.** In the settings of the GitHub repository,
+1. **The environment `release`.** In the settings of the GitHub repository,
    create an environment with this exact name:
    - Required reviewers: the owner. If the owner is the only maintainer, leave
      "Prevent self-review" off.
    - Deployment branches: only `main`.
    - Do not allow administrators to bypass the rules.
-   - Secrets: `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (the two parts of the
-     user token), `MAVEN_SIGNING_KEY` (`gpg --armor --export-secret-keys <id>`),
-     and `MAVEN_SIGNING_PASSPHRASE`.
-   - Variable: `NUGET_USER`, the profile name at nuget.org, not the email address.
 
-   Put the secrets into the environment, not into the repository. Then no job
-   can read them without an approval.
-5. **NuGet.** Create an account at <https://www.nuget.org> with two-factor
-   authentication. Under "Trusted Publishing", add a policy: repository owner
-   `j5ik2o`, repository `quint-connector`, workflow file `release.yml`,
-   environment `release`. Its scope must allow new packages, because the names do
-   not exist yet. No API key is stored. A new policy can be active for
-   only 7 days until its first use. The page shows that, and can restart it.
-6. **Optional: signatures of the operating systems.** The programs have no
+   It needs no secrets and no variables. The workflow uses its own
+   `GITHUB_TOKEN`, and only the job that uploads the packages may write packages.
+2. **The names.** On 2026-12-23, the account `j5ik2o` had no package with the names
+   in the table above. Nothing needs to be reserved, because the names belong
+   to the account. This command checks the version for all six packages. It
+   needs a login of `gh` with the scope `read:packages`:
+
+   ```
+   release/check-unpublished.sh "$(release/version.py)"
+   ```
+3. **Optional: signatures of the operating systems.** The programs have no
    Apple notarization and no Authenticode signature. Build tools do not mark the
    files that they download, so tests run without them. Someone who downloads an
    archive with a browser gets a warning on macOS and Windows. Both signatures
@@ -108,19 +90,17 @@ Only the owner can do these steps. None of them has been done.
    an artifact of the run for 90 days. Look at them.
 3. Start the workflow again, with "publish". It builds and tests everything once
    more, and then waits for an approval.
-4. Approve the first deployment. Two jobs start:
-   - One signs the Maven packages and uploads them. Maven Central checks them,
-     but does not publish them yet.
-   - The other one attests the origin of all packages, and creates a **draft**
-     of the GitHub Release.
-5. At <https://central.sonatype.com/publishing/deployments>, look at the
-   deployment. Drop it if something is wrong. Otherwise publish it. This is the
-   first step that cannot be undone.
-6. Approve the second deployment. The packages go to nuget.org. Until then, you
-   can still reject it.
+4. Approve the first deployment. It attests the origin of all packages, and
+   creates a **draft** of the GitHub Release. Look at the draft.
+5. Approve the second deployment. It uploads the Maven packages, and then the
+   NuGet packages. **The Maven packages are public at once.** Until this
+   approval, you can still reject the release.
+6. After the first release only, [make the NuGet packages public](#make-the-nuget-packages-public).
 7. Publish the draft of the GitHub Release. GitHub creates the tag
    `v<version>` at that moment.
-8. In a new project, run the quick start with the published packages.
+8. In a new project, use the published packages as the READMEs describe. Do it
+   with a token of `read:packages`, and once in GitHub Actions in another
+   repository.
 
 A push, a merge, or a tag never publishes. The workflow has no such trigger, and
 its first job stops if the environment is missing, has no reviewer, has no
@@ -130,25 +110,80 @@ a job names it.
 
 ### If a release stops halfway
 
-Use "Re-run failed jobs" in the same run. It takes the same files again, and
-`nuget push` skips the packages that nuget.org already has. GitHub permits this
-for 30 days. A repeated upload to Maven Central creates a second deployment, so
-drop the first one. Delete a draft on GitHub before you create it again.
+Use "Re-run failed jobs" in the same run, and approve again. It takes the same
+files again. GitHub permits this
+[for 30 days, and up to 50 times](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+What then happens to a package depends on what is already there:
+
+| State in GitHub Packages | What the job does |
+| ------------------------ | ----------------- |
+| The version is missing | It uploads the package. |
+| A Maven version is complete, with the same content | It skips the package. |
+| A Maven version lacks a file, or has other content | It stops. Delete that version of that package, and run the job again. |
+| A NuGet version exists | `dotnet nuget push --skip-duplicate` skips it. A NuGet package is one file, so it cannot be half there. |
+
+The documentation of GitHub does not say what the registries answer to a second
+upload of the same version. For Maven, the job therefore looks before it uploads,
+and never uploads over a file. For NuGet, it relies on the answer 409, which the
+NuGet client takes as a duplicate. With any other answer the job fails.
+
+If the first job failed after it created the draft on GitHub, delete the draft
+before you run it again.
 
 Never start a new run for a version that is partly published. A new build has
-other bytes. The first job refuses it as soon as a registry shows the version.
-If the first run cannot be completed, release a new version.
+other bytes. The first job refuses it as soon as one of the packages has the
+version. If the first run cannot be completed, release a new version.
+
+## Who can see and use the packages
+
+| | Maven | NuGet |
+| - | ----- | ----- |
+| Belongs to | [This repository](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages) | [The account `j5ik2o`](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages) |
+| Visibility at the first upload | That of the repository, so **public** | [**Private**](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry#publishing-a-package). The owner must change it. |
+| Connection to this repository | From the URL of the upload | From `RepositoryUrl` in `adapters/csharp/Directory.Build.props`. `release/check_packages.py` checks it in every package. |
+
+Everyone needs a token to download, also for a public package. The
+[README](README.md#java-and-c-github-packages) tells users how.
+
+### Make the NuGet packages public
+
+Only the owner can do this, once for each new package. Until then, nobody else
+can restore them. **A public package can never become private again.**
+
+For [`QuintConnector`](https://github.com/users/j5ik2o/packages/nuget/QuintConnector/settings),
+[`QuintConnector.Cli`](https://github.com/users/j5ik2o/packages/nuget/QuintConnector.Cli/settings), and
+[`QuintConnector.Xunit`](https://github.com/users/j5ik2o/packages/nuget/QuintConnector.Xunit/settings):
+
+1. Open the settings of the package. If the link does not work, open the package
+   from the tab "Packages" of the profile, and then "Package settings".
+2. Check that the package is connected to `j5ik2o/quint-connector`, and inherits
+   the access from it. Otherwise the next release cannot upload.
+3. Under "Danger Zone", choose "Change visibility", then "Public", and confirm
+   with the name of the package.
 
 ## What cannot be undone
 
 | Step | Consequence |
 | ---- | ----------- |
-| Publishing on Maven Central | A version can never be changed, deleted, or used again. |
-| Pushing to nuget.org | A version can be hidden from the search ("unlisted"), but not deleted or used again. The first push also takes the name. |
+| Uploading the packages | See below. Others can have downloaded them. |
+| Making a NuGet package public | It cannot become private again. |
 | Attestations | They are in the public log of Sigstore forever, with the name of the repository, the workflow, and the commit. This happens after the first approval. |
-| Publishing the public signing key | Key servers do not delete keys. A key can only be revoked. |
 | The tag | It can be deleted, but others can have fetched it. Never move it. |
 
+GitHub Packages permits more than other registries, with
+[these conditions](https://docs.github.com/en/packages/learn-github-packages/deleting-and-restoring-a-package):
+
+- An administrator can delete a public version until it has more than 5,000
+  downloads. A whole package can be deleted if none of its versions has more.
+  After that, only the support of GitHub can do it.
+- A deleted version can be restored for 30 days, if nobody has used its name and
+  version for a new package.
+- That condition implies that a deleted version can be uploaded again. The
+  documentation does not say so directly, and we have not tried it.
+
+Delete a version only to complete a release that stopped halfway, or to withdraw
+something harmful. Do not replace a version that others can have. Their caches
+and lock files keep the old content, and NuGet then fails with a wrong hash.
 A mistake after the release needs a new version.
 
 ## Try it without publishing
@@ -156,12 +191,13 @@ A mistake after the release needs a new version.
 CI does this for every pull request that touches the packages, in the workflow
 [Packages](.github/workflows/packages.yml). Other pull requests skip it to save
 time, so do not make its checks required while it has a path filter. GitHub
-would wait for them forever. It uses a signing key that exists
-only during the run. These are the same steps by hand:
+would wait for them forever. The upload goes to a small server on the same
+computer, which wants a login and refuses to replace a file. These are the same
+steps by hand:
 
 ```
 release/pack.sh <programs> <output>
-release/central-bundle.sh <output>/maven <archive.zip> --throwaway-key
+release/try-publish.sh <output> "$(release/version.py)"
 release/quick-start/run.sh <output> "$(release/version.py)"
 ```
 
@@ -169,8 +205,8 @@ release/quick-start/run.sh <output> "$(release/version.py)"
 Download them as artifacts of a CI run.
 
 These parts run for the first time in a real release, because a dry run would
-leave a trace outside: the upload to Maven Central and its validation, the login
-and the push to nuget.org, the attestations, and the draft of the GitHub Release.
+leave a trace outside: the upload to GitHub Packages, the attestations, and the
+draft of the GitHub Release.
 
 ## Other languages
 

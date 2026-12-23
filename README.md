@@ -101,10 +101,60 @@ quint --version   # must print 0.35.0
 
 ## Install
 
-The packages for Java and C# will contain the program for Linux, macOS, and
-Windows, so that you need no Rust toolchain. Nothing is published yet.
-[RELEASING.md](RELEASING.md) describes how that will happen. Until then, build
-the program from the source.
+### Java and C#: GitHub Packages
+
+**Nothing is published yet.** [RELEASING.md](RELEASING.md) describes how that
+will happen. Until then, [build the program](#build-the-program-from-the-source).
+
+The packages contain the program for Linux, macOS, and Windows, so you need no
+Rust toolchain. They come from
+[GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/introduction-to-github-packages#authenticating-to-github-packages),
+which wants a login even for public packages:
+
+1. Create a [personal access token (classic)](https://github.com/settings/tokens/new?scopes=read:packages&description=read+packages)
+   with the scope `read:packages` and no other. GitHub Packages does not take
+   fine-grained tokens.
+2. Give your user name and the token to the build as environment variables. This
+   works in bash and zsh, and keeps the token out of the shell history:
+
+   ```sh
+   export GITHUB_PACKAGES_USER=<your GitHub user name>
+   read -rs GITHUB_PACKAGES_TOKEN && export GITHUB_PACKAGES_TOKEN
+   ```
+
+   In PowerShell 7:
+
+   ```powershell
+   $env:GITHUB_PACKAGES_USER = '<your GitHub user name>'
+   $env:GITHUB_PACKAGES_TOKEN = Read-Host -MaskInput
+   ```
+
+3. Tell your build tool to use these variables, for
+   [Gradle or Maven](adapters/java/README.md#get-the-packages) or for
+   [NuGet](adapters/csharp/README.md#get-the-packages). Never write the token
+   into a file of your project.
+
+In GitHub Actions, you need no token of your own. Let the job read packages, and
+give the variables to the step that downloads them:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./gradlew test # or: dotnet test
+        env:
+          GITHUB_PACKAGES_USER: ${{ github.actor }}
+          GITHUB_PACKAGES_TOKEN: ${{ github.token }}
+```
+
+Maven also needs its [settings file](adapters/java/README.md#maven) there.
+
+### Build the program from the source
 
 This requires a Rust toolchain and Quint 0.35.0 (see above). `run`
 needs `quint` on PATH; `replay-file` does not. On Windows, `run` also finds the

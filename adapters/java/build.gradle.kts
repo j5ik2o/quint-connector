@@ -34,7 +34,7 @@ allprojects {
   }
 
   extensions.configure<PublishingExtension> {
-    // Only a directory. RELEASING.md describes how its content gets to Maven Central.
+    // Only a directory. release/publish.sh uploads its content.
     repositories.maven(rootProject.layout.buildDirectory.dir("repository")) { name = "directory" }
     publications.create<MavenPublication>("maven") {
       from(components["java"])

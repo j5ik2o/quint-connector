@@ -50,7 +50,8 @@ trace 0 step 15 action Cancel: field available diverged: expected Map("keyboard"
 
 ## Use it for your own code
 
-The library is not on NuGet yet. Your copy therefore uses its source.
+The library is [not published yet](../../adapters/csharp/README.md#get-the-packages).
+Your copy therefore uses its source.
 
 1. Copy this directory. Copy your specification and its traces, or
    `../inventory`, next to your code.
