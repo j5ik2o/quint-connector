@@ -110,7 +110,9 @@ a job names it.
 
 ### If a release stops halfway
 
-Use "Re-run failed jobs" in the same run, and approve again. It takes the same
+If no deployment was approved yet, nothing is published. Start a new run.
+
+Otherwise, use "Re-run failed jobs" in the same run, and approve again. It takes the same
 files again. GitHub permits this
 [for 30 days, and up to 50 times](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
 What then happens to a package depends on what is already there:

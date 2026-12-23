@@ -7,6 +7,9 @@
 #
 #   release/check-unpublished.sh <version>
 #
+# It cannot see a private NuGet package that the token has no access to. A
+# release uploads the public Maven packages first, so they show its version.
+#
 # It needs gh, and a token with read access to packages.
 set -euo pipefail
 
@@ -26,4 +29,4 @@ if [[ ${#published[@]} != 0 ]]; then
   echo "::error::GitHub Packages has version $1 of ${published[*]}. See \"If a release stops halfway\" in RELEASING.md."
   exit 1
 fi
-echo "GitHub Packages has no version $1."
+echo "GitHub Packages shows no version $1 to this token."

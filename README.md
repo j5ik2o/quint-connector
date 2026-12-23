@@ -152,6 +152,9 @@ jobs:
           GITHUB_PACKAGES_TOKEN: ${{ github.token }}
 ```
 
+If GitHub refuses this token, store your own token from step 1 as a secret of the
+repository, and use it instead of `github.token`.
+
 Maven also needs its [settings file](adapters/java/README.md#maven) there.
 
 ### Build the program from the source
