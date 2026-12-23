@@ -4,8 +4,11 @@ The Java implementation of the [inventory sample](../inventory/README.md).
 Read that guide first. It explains the specification, the traces, and how
 to read a failure.
 
-You need Java 17 or later and the `quint-connector` program. You do not need
-Quint. From the root of this repository:
+You need Java 17 or later. You do not need Quint. In this repository, the sample
+builds the library from the source, so it also needs the `quint-connector`
+program and a Rust toolchain. [A copy](#use-it-for-your-own-code) needs neither,
+except on Windows on arm64, which the package does not contain.
+From the root of this repository:
 
 ```
 cargo install --path cli
@@ -59,25 +62,12 @@ trace 0 step 15 action Cancel: field available diverged: expected Map("keyboard"
 ## Use it for your own code
 
 1. Copy this directory.
-2. Get the library. It is not published yet, so clone this repository. Then
-   choose one way:
-   - **Gradle builds it from the clone.** In `settings.gradle.kts`, change the
-     path in `includeBuild` to `adapters/java` in your clone.
-   - **Maven, or Gradle without `includeBuild`.** Run
-     `./gradlew publishToMavenLocal` in `adapters/java` of your clone. This
-     puts version 0.1.0 into your local Maven repository. In Gradle, remove
-     `includeBuild` and add `mavenLocal()` to `repositories`. In Maven, add the
-     dependency:
-
-     ```xml
-     <dependency>
-       <groupId>io.github.j5ik2o</groupId>
-       <artifactId>quint-connector-junit</artifactId>
-       <version>0.1.0</version>
-       <scope>test</scope>
-     </dependency>
-     ```
-
+2. In `settings.gradle.kts`, remove the line with `includeBuild`. Gradle then takes
+   the library and the program from GitHub Packages. That needs a login, so set
+   `GITHUB_PACKAGES_USER` and `GITHUB_PACKAGES_TOKEN`, as the
+   [main README](https://github.com/j5ik2o/quint-connector/blob/main/README.md#java-and-c-github-packages) shows. For Maven, see
+   [the adapter README](https://github.com/j5ik2o/quint-connector/blob/main/adapters/java/README.md#maven).
+   Unset `QUINT_CONNECTOR_CLI`, which comes before the program in the package.
 3. Write your specification, and generate traces from it. The
    [guide](../inventory/README.md) shows how. Put the traces into
    `src/test/resources/traces`.

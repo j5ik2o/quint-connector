@@ -2,8 +2,10 @@
 
 ## Supported Versions
 
-Only the latest commit on the `main` branch is supported. No versions have been released yet. When
-versions are released, a table of supported versions will be added here.
+| Version | Supported |
+| ------- | --------- |
+| The latest commit on the `main` branch | Yes |
+| 0.1.0 | Yes |
 
 ## Reporting a Vulnerability
 

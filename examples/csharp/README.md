@@ -4,8 +4,11 @@ The C# implementation of the [inventory sample](../inventory/README.md).
 Read that guide first. It explains the specification, the traces, and how
 to read a failure.
 
-You need the .NET 10 SDK and the `quint-connector` program. You do not need
-Quint. Install `quint-connector` with a Rust toolchain:
+You need the .NET 10 SDK. You do not need Quint. In this repository, the sample
+builds the library from the source, so it also needs the `quint-connector`
+program. [A copy](#use-it-for-your-own-code) does not, except on Windows on
+arm64, which the package does not contain. Install the program with a Rust
+toolchain:
 
 ```
 cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
@@ -50,24 +53,23 @@ trace 0 step 15 action Cancel: field available diverged: expected Map("keyboard"
 
 ## Use it for your own code
 
-The library is [not published yet](../../adapters/csharp/README.md#get-the-packages).
-Your copy therefore uses its source.
-
 1. Copy this directory. Copy your specification and its traces, or
    `../inventory`, next to your code.
-2. Get the library, for example as a Git submodule:
+2. In `Directory.Build.props`, change `SpecificationDirectory` to the directory that
+   holds `traces/`, and remove `QuintConnectorSource`.
+3. Use the published packages, which bring the program with them. Replace the
+   `ProjectReference` lines that contain `$(QuintConnectorSource)`:
 
+   ```xml
+   <!-- tests/Warehouse.Driver/Warehouse.Driver.csproj -->
+   <PackageReference Include="QuintConnector" Version="0.1.0" />
+   <!-- tests/Warehouse.Tests/Warehouse.Tests.csproj -->
+   <PackageReference Include="QuintConnector.Xunit" Version="0.1.0" />
    ```
-   git submodule add https://github.com/j5ik2o/quint-connector third_party/quint-connector
-   ```
 
-3. In `Directory.Build.props`, change the two paths at the top:
-
-   | Property | Value |
-   | -------- | ----- |
-   | `QuintConnectorSource` | The directory `adapters/csharp/src` of the library |
-   | `SpecificationDirectory` | The directory that holds `traces/` |
-
+   Add the `nuget.config` and set the two variables, as the
+   [adapter guide](https://github.com/j5ik2o/quint-connector/blob/main/adapters/csharp/README.md#get-the-packages) shows.
+   Unset `QUINT_CONNECTOR_CLI`, which comes before the program in the package.
 4. Run `dotnet test`. The tests of the inventory must still pass.
 5. Replace `src/Warehouse` with your code. If you have a project already,
    change the reference in `Warehouse.Driver.csproj` instead.

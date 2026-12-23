@@ -103,9 +103,6 @@ quint --version   # must print 0.35.0
 
 ### Java and C#: GitHub Packages
 
-**Nothing is published yet.** [RELEASING.md](RELEASING.md) describes how that
-will happen. Until then, [build the program](#build-the-program-from-the-source).
-
 The packages contain the program for Linux, macOS, and Windows, so you need no
 Rust toolchain. They come from
 [GitHub Packages](https://docs.github.com/en/packages/learn-github-packages/introduction-to-github-packages#authenticating-to-github-packages),
@@ -152,12 +149,17 @@ jobs:
           GITHUB_PACKAGES_TOKEN: ${{ github.token }}
 ```
 
-If GitHub refuses this token, store your own token from step 1 as a secret of the
-repository, and use it instead of `github.token`.
+We have tried this token with public Maven packages of another repository, but
+not with NuGet packages of another repository. If GitHub refuses it, store your
+own token from step 1 as a secret of the repository, and use that instead of
+`github.token`.
 
 Maven also needs its [settings file](adapters/java/README.md#maven) there.
 
 ### Build the program from the source
+
+Java and C# need this only on a platform that the packages do not contain, such as
+Windows on arm64.
 
 This requires a Rust toolchain and Quint 0.35.0 (see above). `run`
 needs `quint` on PATH; `replay-file` does not. On Windows, `run` also finds the

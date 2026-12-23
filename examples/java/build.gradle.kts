@@ -5,6 +5,14 @@ plugins {
 
 repositories {
   mavenCentral()
+  // For a copy of this project. In this repository, settings.gradle.kts replaces the package.
+  maven("https://maven.pkg.github.com/j5ik2o/quint-connector") {
+    credentials {
+      username = providers.environmentVariable("GITHUB_PACKAGES_USER").orNull
+      password = providers.environmentVariable("GITHUB_PACKAGES_TOKEN").orNull
+    }
+    content { includeGroup("io.github.j5ik2o") }
+  }
 }
 
 // The inventory itself needs nothing from quint-connector. Only the test does.

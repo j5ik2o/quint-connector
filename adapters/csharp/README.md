@@ -41,14 +41,8 @@ project to copy. These are the parts:
    }
    ```
 
-[Get the packages](#get-the-packages) shows how to add them. They are not
-published yet. Until then, the
-[sample](../../examples/csharp/README.md#use-it-for-your-own-code) explains how
-to use the source, and you need a Rust toolchain to install the core:
-
-```sh
-cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
-```
+[Get the packages](#get-the-packages) shows how to add them. They bring the
+`quint-connector` program with them.
 
 `dotnet test` then replays every trace. A failure names the first step that
 differs:
@@ -59,7 +53,7 @@ trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
 
 ## Get the packages
 
-The packages are for GitHub Packages, which wants a login. First set
+The packages are on GitHub Packages, which wants a login. First set
 `GITHUB_PACKAGES_USER` and `GITHUB_PACKAGES_TOKEN`, as the
 [main README](../../README.md#java-and-c-github-packages) shows. Then put this
 `nuget.config` next to your solution. It contains only the names of the
