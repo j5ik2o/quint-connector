@@ -22,14 +22,6 @@ copy. These are the steps for an existing project:
    the `quint-connector` program with it. [Get the packages](#get-the-packages)
    shows how, for Gradle and Maven.
 
-   The library is not published yet. Until then, the sample
-   [explains how to get it](../../examples/java/README.md#use-it-for-your-own-code),
-   and you need a Rust toolchain to install the program:
-
-   ```
-   cargo install --git https://github.com/j5ik2o/quint-connector quint-connector-cli
-   ```
-
 2. Write a driver in your test sources, as the next section shows.
 3. Replay your traces in a test:
 
@@ -48,7 +40,7 @@ trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
 
 ## Get the packages
 
-The packages are for GitHub Packages, which wants a login. First set
+The packages are on GitHub Packages, which wants a login. First set
 `GITHUB_PACKAGES_USER` and `GITHUB_PACKAGES_TOKEN`, as the
 [main README](../../README.md#java-and-c-github-packages) shows. The files below
 contain only the names of these variables, so you can commit them.

@@ -1,5 +1,5 @@
 <Project>
-  <!-- Change these two paths when you copy this directory. The README explains them. -->
+  <!-- Change these two lines when you copy this directory. The README explains them. -->
   <PropertyGroup>
     <QuintConnectorSource>$(MSBuildThisFileDirectory)../../adapters/csharp/src</QuintConnectorSource>
     <SpecificationDirectory>$(MSBuildThisFileDirectory)../inventory</SpecificationDirectory>

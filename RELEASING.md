@@ -1,7 +1,8 @@
 # Releasing
 
-Nothing has been published yet. This document describes how a release works,
-what the owner must set up once, and what cannot be undone.
+This document describes how a release works, what the owner must set up once, and
+what cannot be undone. The first release was 0.1.0, on 2026-12-23. It has packages
+for Java and C#, and the programs.
 
 ## What a release contains
 
@@ -47,9 +48,9 @@ licenses that are accepted, and the build fails on any other one.
 The last file is not generated. Check it when the Rust toolchain changes its C
 runtime for musl.
 
-## Before the first release
+## Set up once
 
-Only the owner can do these steps. None of them has been done.
+Only the owner can do these steps. The first one is done.
 
 1. **The environment `release`.** In the settings of the GitHub repository,
    create an environment with this exact name:
@@ -60,15 +61,7 @@ Only the owner can do these steps. None of them has been done.
 
    It needs no secrets and no variables. The workflow uses its own
    `GITHUB_TOKEN`, and only the job that uploads the packages may write packages.
-2. **The names.** On 2026-12-23, the account `j5ik2o` had no package with the names
-   in the table above. Nothing needs to be reserved, because the names belong
-   to the account. This command checks the version for all six packages. It
-   needs a login of `gh` with the scope `read:packages`:
-
-   ```
-   release/check-unpublished.sh "$(release/version.py)"
-   ```
-3. **Optional: signatures of the operating systems.** The programs have no
+2. **Optional: signatures of the operating systems.** The programs have no
    Apple notarization and no Authenticode signature. Build tools do not mark the
    files that they download, so tests run without them. Someone who downloads an
    archive with a browser gets a warning on macOS and Windows. Both signatures
@@ -82,8 +75,14 @@ Only the owner can do these steps. None of them has been done.
    release/version.py 0.2.0
    ```
 
-   Replace the notes in the READMEs that say that nothing is published. Update
-   the table in `SECURITY.md`. Merge the pull request.
+   Update the table in `SECURITY.md`. Check that no package has the version yet.
+   This needs a login of `gh` with the scope `read:packages`:
+
+   ```
+   release/check-unpublished.sh "$(release/version.py)"
+   ```
+
+   Merge the pull request.
 2. Start the workflow [Release](.github/workflows/release.yml) on `main` with
    the version, and without "publish". This is a dry run. It builds the
    packages, tries the quick start on every platform, and keeps the packages as
@@ -95,7 +94,7 @@ Only the owner can do these steps. None of them has been done.
 5. Approve the second deployment. It uploads the Maven packages, and then the
    NuGet packages. **The Maven packages are public at once.** Until this
    approval, you can still reject the release.
-6. After the first release only, [make the NuGet packages public](#make-the-nuget-packages-public).
+6. If a NuGet package is new, [check that it is public](#check-that-a-new-nuget-package-is-public).
 7. Publish the draft of the GitHub Release. GitHub creates the tag
    `v<version>` at that moment.
 8. In a new project, use the published packages as the READMEs describe. Do it
@@ -110,7 +109,8 @@ a job names it.
 
 ### If a release stops halfway
 
-If no deployment was approved yet, nothing is published. Start a new run.
+If no deployment was approved yet, nothing is published. Use "Re-run failed jobs",
+or start a new run.
 
 Otherwise, use "Re-run failed jobs" in the same run, and approve again. It takes the same
 files again. GitHub permits this
@@ -141,27 +141,27 @@ version. If the first run cannot be completed, release a new version.
 | | Maven | NuGet |
 | - | ----- | ----- |
 | Belongs to | [This repository](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#permissions-for-repository-scoped-packages) | [The account `j5ik2o`](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages#granular-permissions-for-userorganization-scoped-packages) |
-| Visibility at the first upload | That of the repository, so **public** | [**Private**](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry#publishing-a-package). The owner must change it. |
+| Visibility at the first upload | That of the repository, so **public** | [Private](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-nuget-registry#publishing-a-package), says the documentation. But all three packages were **public** right after the upload of 0.1.0. |
 | Connection to this repository | From the URL of the upload | From `RepositoryUrl` in `adapters/csharp/Directory.Build.props`. `release/check_packages.py` checks it in every package. |
 
 Everyone needs a token to download, also for a public package. The
 [README](README.md#java-and-c-github-packages) tells users how.
 
-### Make the NuGet packages public
+### Check that a new NuGet package is public
 
-Only the owner can do this, once for each new package. Until then, nobody else
-can restore them. **A public package can never become private again.**
+Visibility is a setting of each package, not of a version, so this is only for a
+package with a new name. Nobody else can restore a private package. The packages
+of 0.1.0 were public without any action, but the documentation says otherwise, so
+check it:
 
-For [`QuintConnector`](https://github.com/users/j5ik2o/packages/nuget/QuintConnector/settings),
-[`QuintConnector.Cli`](https://github.com/users/j5ik2o/packages/nuget/QuintConnector.Cli/settings), and
-[`QuintConnector.Xunit`](https://github.com/users/j5ik2o/packages/nuget/QuintConnector.Xunit/settings):
-
-1. Open the settings of the package. If the link does not work, open the package
-   from the tab "Packages" of the profile, and then "Package settings".
+1. Open the package from the tab
+   [Packages](https://github.com/j5ik2o?tab=packages&ecosystem=nuget) of the profile,
+   and then "Package settings".
 2. Check that the package is connected to `j5ik2o/quint-connector`, and inherits
    the access from it. Otherwise the next release cannot upload.
-3. Under "Danger Zone", choose "Change visibility", then "Public", and confirm
-   with the name of the package.
+3. If the package is private, only the owner can change that. Under "Danger Zone",
+   choose "Change visibility", then "Public", and confirm with the name of the
+   package. **A public package can never become private again.**
 
 ## What cannot be undone
 
@@ -206,9 +206,10 @@ release/quick-start/run.sh <output> "$(release/version.py)"
 `<programs>` has the five programs, as the comment in `release/pack.sh` shows.
 Download them as artifacts of a CI run.
 
-These parts run for the first time in a real release, because a dry run would
-leave a trace outside: the upload to GitHub Packages, the attestations, and the
-draft of the GitHub Release.
+These parts run only in a real release, because a dry run would leave a trace
+outside: the upload to GitHub Packages, the attestations, and the draft of the
+GitHub Release. They worked for 0.1.0. A second upload after a failure has never
+run against GitHub.
 
 ## Other languages
 
