@@ -158,7 +158,8 @@ Maven also needs its [settings file](adapters/java/README.md#maven) there.
 
 ### Build the program from the source
 
-Java and C# do not need this.
+Java and C# need this only on a platform that the packages do not contain, such as
+Windows on arm64.
 
 This requires a Rust toolchain and Quint 0.35.0 (see above). `run`
 needs `quint` on PATH; `replay-file` does not. On Windows, `run` also finds the

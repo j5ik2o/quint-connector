@@ -6,7 +6,8 @@ to read a failure.
 
 You need Java 17 or later. You do not need Quint. In this repository, the sample
 builds the library from the source, so it also needs the `quint-connector`
-program and a Rust toolchain. [A copy](#use-it-for-your-own-code) needs neither.
+program and a Rust toolchain. [A copy](#use-it-for-your-own-code) needs neither,
+except on Windows on arm64, which the package does not contain.
 From the root of this repository:
 
 ```
@@ -64,8 +65,9 @@ trace 0 step 15 action Cancel: field available diverged: expected Map("keyboard"
 2. In `settings.gradle.kts`, remove the line with `includeBuild`. Gradle then takes
    the library and the program from GitHub Packages. That needs a login, so set
    `GITHUB_PACKAGES_USER` and `GITHUB_PACKAGES_TOKEN`, as the
-   [main README](../../README.md#java-and-c-github-packages) shows. For Maven, see
-   [the adapter README](../../adapters/java/README.md#maven).
+   [main README](https://github.com/j5ik2o/quint-connector/blob/main/README.md#java-and-c-github-packages) shows. For Maven, see
+   [the adapter README](https://github.com/j5ik2o/quint-connector/blob/main/adapters/java/README.md#maven).
+   Unset `QUINT_CONNECTOR_CLI`, which comes before the program in the package.
 3. Write your specification, and generate traces from it. The
    [guide](../inventory/README.md) shows how. Put the traces into
    `src/test/resources/traces`.

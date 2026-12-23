@@ -82,7 +82,8 @@ Only the owner can do these steps. The first one is done.
    release/check-unpublished.sh "$(release/version.py)"
    ```
 
-   Merge the pull request.
+   Merge the pull request only when you are ready to publish. From then on, the
+   READMEs and the samples name a version that nobody can download before step 5.
 2. Start the workflow [Release](.github/workflows/release.yml) on `main` with
    the version, and without "publish". This is a dry run. It builds the
    packages, tries the quick start on every platform, and keeps the packages as
