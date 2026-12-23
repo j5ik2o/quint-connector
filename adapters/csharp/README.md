@@ -41,7 +41,8 @@ project to copy. These are the parts:
    }
    ```
 
-The packages are not on NuGet yet. Until then, the
+[Get the packages](#get-the-packages) shows how to add them. They are not
+published yet. Until then, the
 [sample](../../examples/csharp/README.md#use-it-for-your-own-code) explains how
 to use the source, and you need a Rust toolchain to install the core:
 
@@ -55,6 +56,52 @@ differs:
 ```
 trace 0 step 3 action Increment: field count diverged: expected 0, actual 1
 ```
+
+## Get the packages
+
+The packages are for GitHub Packages, which wants a login. First set
+`GITHUB_PACKAGES_USER` and `GITHUB_PACKAGES_TOKEN`, as the
+[main README](../../README.md#java-and-c-github-packages) shows. Then put this
+`nuget.config` next to your solution. It contains only the names of the
+variables, so you can commit it:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="github" value="https://nuget.pkg.github.com/j5ik2o/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <github>
+      <add key="Username" value="%GITHUB_PACKAGES_USER%" />
+      <add key="ClearTextPassword" value="%GITHUB_PACKAGES_TOKEN%" />
+    </github>
+  </packageSourceCredentials>
+  <!-- Every package comes from only one of the two. -->
+  <packageSourceMapping>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+    <packageSource key="github">
+      <package pattern="QuintConnector" />
+      <package pattern="QuintConnector.*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
+```
+
+Add the packages, the first one to the driver project and the second one to the
+test project:
+
+```xml
+<PackageReference Include="QuintConnector" Version="0.1.0" />
+<PackageReference Include="QuintConnector.Xunit" Version="0.1.0" />
+```
+
+The [main README](../../README.md#java-and-c-github-packages) also has the job
+for GitHub Actions.
 
 ## Write a driver
 

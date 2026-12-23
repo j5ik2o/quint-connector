@@ -131,8 +131,8 @@ jobs:
         with:
           path: ${{ runner.temp }}/programs
       - run: release/pack.sh "$RUNNER_TEMP/programs" "$RUNNER_TEMP/packages"
-      - name: Try the signatures for Maven Central with a throwaway key
-        run: release/central-bundle.sh "$RUNNER_TEMP/packages/maven" "$RUNNER_TEMP/central.zip" --throwaway-key
+      - name: Try the upload against a local server
+        run: release/try-publish.sh "$RUNNER_TEMP/packages" "$(release/version.py)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: packages

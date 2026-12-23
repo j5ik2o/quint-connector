@@ -17,9 +17,13 @@ if [[ -n $unprotected ]]; then
   echo "::error::These jobs of release.yml do not wait for the environment release: $unprotected"
   exit 1
 fi
-if grep -nE 'environment:|\{\{ *secrets\.|id-token: write|contents: write|nuget push|npm publish|cargo publish|central-upload|gh release' \
+if grep -nE 'environment:|\{\{ *secrets\.|id-token: write|contents: write|packages: write|nuget push|npm publish|cargo publish|release/publish\.sh|gh release' \
   --exclude=release.yml --recursive .; then
   echo "::error::Only release.yml may publish."
+  exit 1
+fi
+if grep -nE '\{\{ *secrets\.' release.yml; then
+  echo "::error::release.yml needs no stored secret."
   exit 1
 fi
 echo "Only a person can start a release."
